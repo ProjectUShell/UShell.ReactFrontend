@@ -12,6 +12,12 @@ This files contains a version history including all changes relevant for semanti
 
 
 
+## v 3.2.33
+released **2026-11-27**, including:
+ - new revision without significant changes
+
+
+
 ## v 3.2.32
 released **2026-06-08**, including:
  - new revision without significant changes
