@@ -46,3 +46,8 @@ description: Implementation-specific entry skill for UShell.ReactFrontend (the U
 - Reusable UI goes to CommonComponents, not here.
 - When touching `WorkspaceManager.tsx`, prefer extracting the touched responsibility (command pipeline, instance management) over growing the file.
 - Reference backlog IDs (`UB-xx` from `UShell.Docs/doc/backlog.md`) in commit messages and PR descriptions.
+
+
+### TODO: general host contract integration
+
+Implement the [ushell-host-contract](https://github.com/ProjectUShell/UShell.Docs/blob/master/.agents/skills/ushell-host-contract/SKILL.md) in a future iteration, retaining existing module API behavior. Use UJMW wrappers also for in-memory adapters; align identity, endpoint resolving and capability discovery with the normative skill. Confirm scope with the user before implementation; no implementation is implied by this TODO.
