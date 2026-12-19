@@ -101,6 +101,8 @@ module.exports = {
     "./src/**/*.{js,ts,jsx,tsx}",
     "./src/**/**/*.{js,ts,jsx,tsx}",
     "./src/**/**/**/*.{js,ts,jsx,tsx}",
+    // set by webpack.config.js when the CommonComponents sources are used directly (--env localLibs)
+    ...(process.env.USHELL_TAILWIND_EXTRA_CONTENT ? [process.env.USHELL_TAILWIND_EXTRA_CONTENT] : []),
   ],
   theme: {
     extend: {

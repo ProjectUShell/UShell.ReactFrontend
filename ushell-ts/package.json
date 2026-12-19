@@ -6,6 +6,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "webpack serve --open --mode development",
+    "start:demo": "webpack serve --open --mode development --env bff=http://localhost:5300 --env localLibs",
     "build": "webpack --mode production"
   },
   "author": "Rafael Weschle",
