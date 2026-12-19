@@ -1,0 +1,14 @@
+/*
+ * The ONE stylesheet of the shell: Tailwind (incl. preflight) + the U-Shell theme of
+ * ushell-common-components, generated for the classes of the shell AND of the CommonComponents.
+ * Module bundles only generate their own utilities (see theme.css of the CommonComponents).
+ *
+ * With '--env localLibs' webpack replaces this file by shell.local-libs.css (same content,
+ * but theme and sources of the sibling repository UShell.CommonComponents.JS).
+ */
+@import 'tailwindcss';
+@import 'ushell-common-components/dist/theme.css';
+@import 'ushell-common-components/dist/base.css';
+
+@source '../';
+@source '../../node_modules/ushell-common-components/dist';

@@ -153,7 +153,7 @@ export class MenuBuilder {
     if (!menuFolders || menuFolders.length == 0) {
       const mappedStuff: any = ArgumentMapper.resolveDynamicMapping(
         {
-          mapDynamic: { use: command.label, for: "label" },
+          mapDynamic: [{ use: command.label, for: "label" }],
           label: command.label,
         },
         {},

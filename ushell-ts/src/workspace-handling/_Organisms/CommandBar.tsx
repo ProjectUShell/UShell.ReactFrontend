@@ -12,7 +12,7 @@ const CommandBar: React.FC<{
       {commands.map((c) => (
         <button
           className="hover:bg-bg1 dark:hover:bg-bg1dark 
-          border border-navigationBorder dark:border-navigationBorderDark p-1 rounded-sm"
+          border border-navigationBorder dark:border-navigationBorderDark p-1 rounded-xs"
           onClick={() =>
             PortfolioManager.GetWorkspaceManager().executeCommand(
               c,

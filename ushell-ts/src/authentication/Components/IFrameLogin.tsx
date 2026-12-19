@@ -51,7 +51,7 @@ const IFrameLogin: React.FC<{
         ></iframe>
         <div className="flex justify-end">
           <button
-            className=" mt-2 rounded-md p-1 bg-backgroundtwo dark:bg-backgroundtwodark hover:bg-backgroundone hover:dark:bg-backgroundonedark"
+            className=" mt-2 rounded-md p-1 bg-backgroundtwo dark:bg-backgroundtwodark hover:bg-backgroundone dark:hover:bg-backgroundonedark"
             onClick={() => onClose()}
           >
             close

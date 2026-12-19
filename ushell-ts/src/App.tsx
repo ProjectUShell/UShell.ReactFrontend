@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as ReactDOMClient from "react-dom/client";
 
-import "./App.css";
+import "./styles/shell.css";
 // import ShellLayout from "./shell-layout/_Templates/ShellLayout";
 import { ShellLayout } from "ushell-common-components";
 import { containsItem, ShellMenu } from "./shell-layout/ShellMenu";

@@ -41,7 +41,11 @@ export class ArgumentMapper {
     //   sourceUseCaseUow
     // );
 
-    let mappingEntries = argumentObject["mapDynamic"] as {
+    // a single entry is accepted as well (portfolios in the wild use both forms)
+    const declaredMapping = argumentObject["mapDynamic"];
+    let mappingEntries = (
+      Array.isArray(declaredMapping) ? declaredMapping : [declaredMapping]
+    ) as {
       use: string;
       for: string;
     }[];

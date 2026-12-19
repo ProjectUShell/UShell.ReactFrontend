@@ -11,7 +11,7 @@ const AppBreadcrumb: React.FC<{ items: AppBreadcrumbItem[] }> = ({ items }) => {
     <div className="flex gap-1 items-center content-center">
       {items.map((bi, i) => (
         <div key={i} className="flex items-center content-center">
-          <div className="hover:bg-menuHover dark:hover:bg-menuHoverDark p-1 px-2 rounded-sm cursor-pointer">
+          <div className="hover:bg-menuHover dark:hover:bg-menuHoverDark p-1 px-2 rounded-xs cursor-pointer">
             {bi.label}
           </div>
           {i < items.length - 1 && <div>/</div>}

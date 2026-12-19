@@ -20,8 +20,11 @@ description: Implementation-specific entry skill for UShell.ReactFrontend (the U
 
 ## Repository layout
 
-- `ushell-ts/` - **productive** shell (React, TypeScript, Tailwind, webpack module federation). Build: `npm run build`, dev: `npm start`.
-- `ushell/` - older JavaScript generation. Do not extend.
+- `ushell-ts/` - **the** shell (React, TypeScript, Tailwind 4, webpack 5 module federation).
+  - `npm start`: dev server on :3000 against the UShell.DemoApp (:5300) with the CommonComponents/ModuleBase sources of the sibling repos; `npm run start:packages`: same with the npm packages; `npm run build`: production bundle.
+  - `npm test` / `npm run test:watch` (Vitest), `npm run typecheck`.
+  - Styles: `src/styles/shell.css` is the one stylesheet (Tailwind + theme + base of ushell-common-components); `shell.local-libs.css` is swapped in by webpack for `--env localLibs`.
+  - All options are documented at the top of `webpack.config.js`.
 - `vers/` - KVU versioning (`versioninfo.json`, `changelog.md`). **Never edit `vers/changelog.md`.**
 
 ## Key files (`ushell-ts/src`)

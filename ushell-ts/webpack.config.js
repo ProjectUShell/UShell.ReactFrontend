@@ -1,101 +1,77 @@
 const path = require("path");
+const webpack = require("webpack");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
 const ModuleFederationPlugin = require("webpack/lib/container/ModuleFederationPlugin");
 const deps = require("./package.json").dependencies;
 
 /*
+ * Build and dev server of the U-Shell (React SPA, host of the module federation).
+ *
+ *   npm run build            production bundle in dist/ (npm packages of the libraries)
+ *   npm start                dev server on http://localhost:3000 against the UShell.DemoApp
+ *                            (http://localhost:5300) with the library sources of the sibling repos
+ *   npm run start:packages   dev server against the DemoApp with the npm packages of the libraries
+ *
  * Options (webpack --env ...):
  *
- *   bff=<url>     Development against a running UniversalBFF (e.g. the UShell.DemoApp on http://localhost:5300):
- *                 the dev server serves the shell and proxies everything that belongs to the BFF
- *                 (portfolio, module.json, module UIs and APIs, OAuth endpoints). Same origin, no CORS,
+ *   bff=<url>     UniversalBFF the dev server proxies to (default http://localhost:5300, the DemoApp):
+ *                 portfolio, module.json, module UIs and APIs, OAuth endpoints. Same origin, no CORS,
  *                 the logon redirect returns to the dev server.
  *
- *   localLibs     Use the TypeScript sources of the sibling repositories instead of the npm packages:
- *                   ../../UShell.CommonComponents.JS/src   (ushell-common-components)
- *                   ../../UShell.ModuleBase.JS/src         (ushell-modulebase)
+ *   localLibs     Use the TypeScript sources (and the theme) of the sibling repositories instead of
+ *                 the npm packages:
+ *                   ../../UShell.CommonComponents.JS   (ushell-common-components)
+ *                   ../../UShell.ModuleBase.JS         (ushell-modulebase)
  *                 Changes there are picked up by hot reload, no separate build or 'npm link' needed.
  *
  *   moduleDev=<key>@<url>[,<key>@<url>]
  *                 Serve the UI bundle of a module ('/{key}/ui/...') from its own webpack dev server
  *                 instead of the BFF (hot reload while developing the module), e.g.
- *                 --env moduleDev=showcase@http://localhost:3002
- *
- *   npm run start:demo   =  bff + localLibs, against http://localhost:5300
+ *                 --env moduleDev=todo@http://localhost:3003
  */
-module.exports = (env = {}) => {
-  const bffUrl = env.bff;
+module.exports = (env = {}, argv = {}) => {
+  const isDevServer = !!env.WEBPACK_SERVE;
+  const bffUrl = env.bff || "http://localhost:5300";
   const useLocalLibs = !!env.localLibs;
-  const moduleDevServers = String(env.moduleDev || "")
-    .split(",")
-    .filter((e) => e.includes("@"))
-    .map((e) => {
-      const [key, url] = [e.substring(0, e.indexOf("@")), e.substring(e.indexOf("@") + 1)];
-      return { key, url };
-    });
+  const moduleDevServers = parseModuleDevServers(env.moduleDev);
 
   const commonComponentsRoot = path.resolve(__dirname, "../../UShell.CommonComponents.JS");
   const moduleBaseRoot = path.resolve(__dirname, "../../UShell.ModuleBase.JS");
-
-  if (useLocalLibs) {
-    // read by tailwind.config.js: the classes used in the CommonComponents sources must be generated too
-    process.env.USHELL_TAILWIND_EXTRA_CONTENT = path.join(commonComponentsRoot, "src/**/*.{js,ts,jsx,tsx}");
-  }
-
-  const sharedDeps = { ...deps };
-  if (useLocalLibs) {
-    // provided to the remote modules from source as well; announced with the version of the
-    // installed npm package, so that the modules' requiredVersion ranges are still satisfied
-    const localShare = (name, sourceIndex) => ({
-      import: sourceIndex,
-      singleton: true,
-      requiredVersion: false,
-      version: require(`./node_modules/${name}/package.json`).version,
-    });
-    sharedDeps["ushell-common-components"] = localShare(
-      "ushell-common-components",
-      path.join(commonComponentsRoot, "src/index.tsx"),
-    );
-    sharedDeps["ushell-modulebase"] = localShare("ushell-modulebase", path.join(moduleBaseRoot, "src/index.ts"));
-  }
 
   return {
     // asynchronous boundary (import("./App")) required by module federation for shared modules
     entry: "./src/index.ts",
     output: {
+      path: path.resolve(__dirname, "dist"),
       publicPath: "",
       // with localLibs the library sources are both shared modules and direct imports, which
       // yields two different chunks with the same (named) file name
       ...(useLocalLibs ? { chunkFilename: "[name].[contenthash:8].js" } : {}),
     },
-    devServer: {
-      port: 3000,
-      // workspace routes contain dots (e.g. '/depot.Customers'), so they must not be treated as files
-      historyApiFallback: { disableDotRule: true },
-      client: { overlay: { errors: true, warnings: false } },
-      proxy: bffUrl
-        ? [
+    devtool: argv.mode === "production" ? false : "eval-cheap-module-source-map",
+    devServer: isDevServer
+      ? {
+          port: 3000,
+          // workspace routes contain dots (e.g. '/depot.Customers'), so they must not be treated as files
+          historyApiFallback: { disableDotRule: true },
+          client: { overlay: { errors: true, warnings: false } },
+          proxy: [
             ...moduleDevServers.map((m) => ({
               context: [`/${m.key}/ui/`],
               target: m.url,
               pathRewrite: { [`^/${m.key}/ui/`]: "/" },
               changeOrigin: true,
             })),
-            {
-              context: (pathname) => isBffPath(pathname),
-              target: bffUrl,
-              changeOrigin: true,
-              secure: false,
-            },
-          ]
-        : undefined,
-    },
+            { context: (pathname) => isBffPath(pathname), target: bffUrl, changeOrigin: true, secure: false },
+          ],
+        }
+      : undefined,
     module: {
       rules: [
         // the libraries are type-checked by their own builds: transpile only, each with its own tsconfig
         ...(useLocalLibs
           ? [commonComponentsRoot, moduleBaseRoot].map((libRoot) => ({
-              test: /\.(tsx|ts)?$/,
+              test: /\.tsx?$/,
               include: path.join(libRoot, "src"),
               use: {
                 loader: "ts-loader",
@@ -109,21 +85,13 @@ module.exports = (env = {}) => {
             }))
           : []),
         {
-          test: /\.(tsx|ts)?$/,
+          test: /\.tsx?$/,
           exclude: [/node_modules/, commonComponentsRoot, moduleBaseRoot],
           use: "ts-loader",
         },
         {
           test: /\.css$/i,
-          use: [
-            "style-loader",
-            "css-loader",
-            {
-              loader: "postcss-loader",
-              // always the shell's config, also for css files of the local libraries
-              options: { postcssOptions: { config: path.resolve(__dirname, "postcss.config.js") } },
-            },
-          ],
+          use: ["style-loader", "css-loader", "postcss-loader"],
         },
       ],
     },
@@ -141,31 +109,59 @@ module.exports = (env = {}) => {
         : {},
     },
     plugins: [
+      ...(useLocalLibs
+        ? [new webpack.NormalModuleReplacementPlugin(/styles[\\/]shell\.css$/, (r) => {
+            r.request = r.request.replace(/shell\.css$/, "shell.local-libs.css");
+          })]
+        : []),
       new ModuleFederationPlugin({
         name: "ushell",
         filename: "remoteEntry.js",
         remotes: {},
         exposes: {},
-        shared: {
-          ...sharedDeps,
-          react: {
-            singleton: true,
-            requiredVersion: deps.react,
-          },
-          "react-dom": {
-            singleton: true,
-            requiredVersion: deps["react-dom"],
-          },
-        },
+        shared: buildSharedDependencies(useLocalLibs, commonComponentsRoot, moduleBaseRoot),
       }),
       new HtmlWebpackPlugin({
         template: "./src/index.html",
-        // against a BFF the portfolio is served (proxied) from the root, as UniversalBFF does it
-        portfolioLocation: bffUrl ? "/" : "http://localhost:55702/portfolio",
+        // dev server: the portfolio is served (proxied) from the root, as UniversalBFF does it;
+        // production: unchanged default of the released bundle
+        portfolioLocation: isDevServer ? "/" : "http://localhost:55702/portfolio",
       }),
     ],
   };
 };
+
+/** all dependencies are shared; react/react-dom as singletons (one React for shell and modules) */
+function buildSharedDependencies(useLocalLibs, commonComponentsRoot, moduleBaseRoot) {
+  const shared = {
+    ...deps,
+    react: { singleton: true, requiredVersion: deps.react },
+    "react-dom": { singleton: true, requiredVersion: deps["react-dom"] },
+  };
+  if (useLocalLibs) {
+    // provided to the remote modules from source as well; announced with the version of the
+    // installed npm package, so that the modules' requiredVersion ranges are still satisfied
+    const localShare = (name, sourceIndex) => ({
+      import: sourceIndex,
+      singleton: true,
+      requiredVersion: false,
+      version: require(`./node_modules/${name}/package.json`).version,
+    });
+    shared["ushell-common-components"] = localShare(
+      "ushell-common-components",
+      path.join(commonComponentsRoot, "src/index.tsx"),
+    );
+    shared["ushell-modulebase"] = localShare("ushell-modulebase", path.join(moduleBaseRoot, "src/index.ts"));
+  }
+  return shared;
+}
+
+function parseModuleDevServers(value) {
+  return String(value || "")
+    .split(",")
+    .filter((e) => e.includes("@"))
+    .map((e) => ({ key: e.substring(0, e.indexOf("@")), url: e.substring(e.indexOf("@") + 1) }));
+}
 
 /**
  * Requests that belong to UniversalBFF (everything else is served by the dev server):
