@@ -1,0 +1,44 @@
+{
+  "applicationTitle": "Components Demo",
+  "uShellLicenceKey": "bearer-mit-legal-contact+application-title-drin",
+  "authenticatedAccess": {
+    "primaryUiTokenSources": ["4E888413-243B-22A9-4407-6AF84F43A12E"],
+    "runtimeTagsFromTokenScope": {
+      "allowStuff": "TestScope",
+      "Abl": "ABL:"
+    }
+  },
+  "anonymousAccess": {
+    "authIndependentCommands": ["powerCommand", "showGuifad2", "showGuifad3"],
+    "authIndependentUsecases": [],
+    "authIndependentWorkspaces": [],
+    "runtimeTagsIfAnonymous": []
+  },
+  "authTokenIsPersistent": true,
+  "ciConfigUrl": "xxx.ci.json",
+  "legalContactMdUrl": "legal-contact.md",
+  "licenseAgreementMdUrl": "license-agreement.md",
+  "moduleDescriptionUrls": ["./modules/ComponentsDemo.json"],
+  "intialRuntimeTags": ["!Prod"],
+  "landingWorkspaceName": "ValidationOverview",
+  "applicationScope": [
+    {
+      "label": "Profile",
+      "name": "Profile",
+      "initialValue": "ClientA",
+      "isVisible": true,
+      "switchScopeCommand": "do-stuff"
+    }
+  ],
+  "authTokenConfigs": {
+    "4E888413-243B-22A9-4407-6AF84F43A12E": {
+      "clientId": "776141787389-1iv3vc50uoamnfe8bkffjq3auii344i4.apps.googleusercontent.com",
+      "authEndpointUrl": "https://accounts.google.com/o/oauth2/auth",
+      "localLogonNameInputLabel": "Google",
+      "claims": {
+        "_": "https://www.googleapis.com/auth/drive.metadata.readonly"
+      },
+      "authEndpointRejectsIframe": false
+    }
+  }
+}

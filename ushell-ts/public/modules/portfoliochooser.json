@@ -26,7 +26,14 @@
     }
   ],
   "useCaseExtensionRules": [],
-  "commands": [],
+  "commands": [
+    {
+      "menuFolder": "TopBar",
+      "iconKey": "Power",
+      "commandType": "navigate",
+      "routerLink": "/"
+    }
+  ],
   "handlers": [],
   "staticUsecaseAssignments": [
     {

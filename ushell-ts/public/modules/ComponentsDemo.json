@@ -1,0 +1,81 @@
+{
+  "moduleUid": "1B6CB9E8-4D5C-8481-4990-DA95321A818H",
+  "moduleTitle": "Components Demo",
+  "moduleScopingKey": "xxx-",
+  "dataSchema": {
+    "Entities": [],
+    "Relations": []
+  },
+  "dataSources": [],
+  "datastores": [
+    {
+      "key": "localdemo",
+      "providerClass": "localstore",
+      "providerArguments": { "schema": "DemoSchemaRoot.json" }
+    }
+  ],
+  "displayModels": [],
+  "workspaces": [
+    {
+      "workspaceKey": "Guifad",
+      "iconName": "test-icon",
+      "isSidebar": false,
+      "requiredApplicationScopes": []
+    }
+  ],
+  "usecases": [
+    {
+      "usecaseKey": "Guifad",
+      "widgetClass": "guifad",
+      "title": "Guifad",
+      "iconName": "authorize",
+      "singletonActionkey": "Guifad",
+      "unitOfWorkDefaults": { "entityName": "Person" }
+    }
+  ],
+  "useCaseExtensionRules": [],
+  "commands": [
+    {
+      "uniqueCommandKey": "showGuifad",
+      "label": "Guifad",
+      "menuFolder": "Advanced",
+      "iconKey": "Login",
+      "commandType": "activate-workspace",
+      "targetWorkspaceKey": "Guifad",
+      "requiredRuntimeTagsForVisibility": ["allowStuff"]
+    },
+    {
+      "uniqueCommandKey": "showGuifad2",
+      "label": "Guifad2",
+      "menuFolder": "Advanced",
+      "iconKey": "Login",
+      "commandType": "activate-workspace",
+      "targetWorkspaceKey": "Guifad2",
+      "requiredRuntimeTagsForVisibility": []
+    },
+    {
+      "uniqueCommandKey": "showGuifad3",
+      "label": "Guifad3",
+      "menuFolder": "Advanced",
+      "iconKey": "Login",
+      "commandType": "activate-workspace",
+      "targetWorkspaceKey": "Guifad",
+      "requiredRuntimeTagsForVisibility": []
+    },
+    {
+      "uniqueCommandKey": "powerCommand",
+      "label": "Power",
+      "menuFolder": "TopBar",
+      "iconKey": "Power",
+      "commandType": "navigate",
+      "routerLink": "/"
+    }
+  ],
+  "handlers": [],
+  "staticUsecaseAssignments": [
+    {
+      "usecaseKey": "Guifad",
+      "targetWorkspaceKey": "Guifad"
+    }
+  ]
+}

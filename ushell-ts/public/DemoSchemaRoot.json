@@ -1,0 +1,423 @@
+{
+  "descriptionFormat": "FUSE-fx.ModelDescription",
+  "timestampUtc": "2025-06-17T12:00:00Z",
+  "semanticVersion": "1.0.0",
+  "designerData": "",
+  "entities": [
+    {
+      "name": "Person",
+      "namePlural": "People",
+      "inheritedEntityName": null,
+      "summary": "A person in the system.",
+      "isBlEntrypoint": true,
+      "primaryKeyIndexName": "PK_Person",
+      "indices": [
+        {
+          "name": "PK_Person",
+          "unique": true,
+          "memberFieldNames": ["id"]
+        }
+      ],
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "maxLength": 36,
+          "summary": "Unique identifier",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 0,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 1,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "firstName",
+          "type": "string",
+          "maxLength": 50,
+          "summary": "First name",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": true,
+          "filterable": 2,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "lastName",
+          "type": "string",
+          "maxLength": 50,
+          "summary": "Last name",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": true,
+          "filterable": 2,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "birthDate",
+          "type": "date",
+          "maxLength": 0,
+          "summary": "Date of birth",
+          "required": false,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 0,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "addressId",
+          "type": "string",
+          "maxLength": 36,
+          "summary": "Reference to Address",
+          "required": false,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 1,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        }
+      ]
+    },
+    {
+      "name": "Address",
+      "namePlural": "Addresses",
+      "inheritedEntityName": null,
+      "summary": "A postal address.",
+      "isBlEntrypoint": false,
+      "primaryKeyIndexName": "PK_Address",
+      "indices": [
+        {
+          "name": "PK_Address",
+          "unique": true,
+          "memberFieldNames": ["id"]
+        }
+      ],
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "maxLength": 36,
+          "summary": "Unique identifier",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 0,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 1,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "street",
+          "type": "string",
+          "maxLength": 100,
+          "summary": "Street name",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 2,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "city",
+          "type": "string",
+          "maxLength": 50,
+          "summary": "City",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 2,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "postalCode",
+          "type": "string",
+          "maxLength": 20,
+          "summary": "Postal code",
+          "required": false,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 1,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "country",
+          "type": "string",
+          "maxLength": 50,
+          "summary": "Country",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 2,
+          "systemInternal": false,
+          "knownValueRangeName": "Country"
+        }
+      ]
+    },
+    {
+      "name": "Company",
+      "namePlural": "Companies",
+      "inheritedEntityName": null,
+      "summary": "A company employing people.",
+      "isBlEntrypoint": false,
+      "primaryKeyIndexName": "PK_Company",
+      "indices": [
+        {
+          "name": "PK_Company",
+          "unique": true,
+          "memberFieldNames": ["id"]
+        }
+      ],
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "maxLength": 36,
+          "summary": "Unique identifier",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 0,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 1,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "maxLength": 100,
+          "summary": "Company name",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": true,
+          "filterable": 2,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "industry",
+          "type": "string",
+          "maxLength": 50,
+          "summary": "Industry sector",
+          "required": false,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 2,
+          "systemInternal": false,
+          "knownValueRangeName": "Industry"
+        }
+      ]
+    },
+    {
+      "name": "Employment",
+      "namePlural": "Employments",
+      "inheritedEntityName": null,
+      "summary": "Employment relationship between a person and a company.",
+      "isBlEntrypoint": false,
+      "primaryKeyIndexName": "PK_Employment",
+      "indices": [
+        {
+          "name": "PK_Employment",
+          "unique": true,
+          "memberFieldNames": ["id"]
+        }
+      ],
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "maxLength": 36,
+          "summary": "Unique identifier",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 0,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 1,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "personId",
+          "type": "string",
+          "maxLength": 36,
+          "summary": "Reference to Person",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 1,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "companyId",
+          "type": "string",
+          "maxLength": 36,
+          "summary": "Reference to Company",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 1,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "jobTitle",
+          "type": "string",
+          "maxLength": 50,
+          "summary": "Job title",
+          "required": false,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 2,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "startDate",
+          "type": "date",
+          "maxLength": 0,
+          "summary": "Employment start date",
+          "required": true,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 0,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        },
+        {
+          "name": "endDate",
+          "type": "date",
+          "maxLength": 0,
+          "summary": "Employment end date",
+          "required": false,
+          "defaultValue": null,
+          "dbGeneratedIdentity": false,
+          "setabilityFlags": 7,
+          "contentConcern": null,
+          "identityLabel": false,
+          "filterable": 0,
+          "systemInternal": false,
+          "knownValueRangeName": null
+        }
+      ]
+    }
+  ],
+  "relations": [
+    {
+      "name": "Person_Address",
+      "primaryEntityName": "Person",
+      "foreignEntityName": "Address",
+      "foreignKeyIndexName": "PK_Address",
+      "isLookupRelation": true,
+      "primaryEntityIsOptional": true,
+      "foreignEntityIsMultiple": true,
+      "primaryNavigationName": "address",
+      "foreignNavigationName": "residents",
+      "primaryNavigationSummary": "The address of the person",
+      "foreignNavigationSummary": "People living at this address",
+      "cascadeDelete": false
+    },
+    {
+      "name": "Employment_Person",
+      "primaryEntityName": "Employment",
+      "foreignEntityName": "Person",
+      "foreignKeyIndexName": "PK_Person",
+      "isLookupRelation": true,
+      "primaryEntityIsOptional": false,
+      "foreignEntityIsMultiple": true,
+      "primaryNavigationName": "person",
+      "foreignNavigationName": "employments",
+      "primaryNavigationSummary": "The employed person",
+      "foreignNavigationSummary": "Employments of this person",
+      "cascadeDelete": true
+    },
+    {
+      "name": "Employment_Company",
+      "primaryEntityName": "Employment",
+      "foreignEntityName": "Company",
+      "foreignKeyIndexName": "PK_Company",
+      "isLookupRelation": true,
+      "primaryEntityIsOptional": false,
+      "foreignEntityIsMultiple": true,
+      "primaryNavigationName": "company",
+      "foreignNavigationName": "employments",
+      "primaryNavigationSummary": "The company employing the person",
+      "foreignNavigationSummary": "Employments at this company",
+      "cascadeDelete": true
+    }
+  ],
+  "knownValueRanges": [
+    {
+      "name": "Country",
+      "knownValues": [
+        { "name": "Germany", "value": "DE" },
+        { "name": "United States", "value": "US" },
+        { "name": "France", "value": "FR" }
+      ]
+    },
+    {
+      "name": "Industry",
+      "knownValues": [
+        { "name": "Software", "value": "Software" },
+        { "name": "Finance", "value": "Finance" },
+        { "name": "Healthcare", "value": "Healthcare" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "moduleUid": "1B6CB9E8-4D5C-8481-4990-DB95321A818F",
+  "moduleTitle": "Account Manager",
+  "moduleScopingKey": "xxx-",
+  "dataSchema": {
+    "Entities": [],
+    "Relations": []
+  },
+  "dataSources": [],
+  "displayModels": [],
+  "workspaces": [
+    {
+      "workspaceKey": "Depots",
+      "iconName": "test-icon",
+      "isSidebar": false
+    }
+  ],
+  "usecases": [
+    {
+      "usecaseKey": "DepotAdmin",
+      "title": "Person Administration",
+      "widgetClass": "guifad",
+      "unitOfWorkDefaults": {
+        "entityName": "Depot"
+      }
+    }
+  ],
+  "useCaseExtensionRules": [],
+  "commands": [
+    {
+      "uniqueCommandKey": "showDepotAdmin",
+      "label": "Depots",
+      "commandType": "activate-workspace",
+      "targetWorkspacePath": "Admin\\Depots",
+      "targetWorkspaceKey": "Depots",
+      "iconKey": "fa-solid fa-heart"
+    }
+  ],
+  "handlers": [],
+  "staticUsecaseAssignments": [
+    {
+      "usecaseKey": "DepotAdmin",
+      "targetWorkspaceKey": "Depots"
+    }
+  ]
+}

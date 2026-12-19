@@ -1,0 +1,61 @@
+{
+  "moduleUid": "1B6CB9E8-4D5C-8481-4990-DB95321A818F",
+  "moduleTitle": "Account Manager",
+  "moduleScopingKey": "xxx-",
+  "dataSchema": {
+    "Entities": [],
+    "Relations": []
+  },
+  "dataSources": [],
+  "displayModels": [],
+  "workspaces": [
+    {
+      "workspaceKey": "People",
+      "iconName": "test-icon",
+      "isSidebar": false
+    }
+  ],
+  "usecases": [
+    {
+      "usecaseKey": "PersonAdmin",
+      "title": "Person Administration",
+      "widgetClass": "guifadFuse",
+      "unitOfWorkDefaults": {
+        "fuseUrl": "https://localhost:7288/AccountManagement/",
+        "rootEntityName": "Person"
+      }
+    }
+  ],
+  "useCaseExtensionRules": [],
+  "commands": [
+    {
+      "uniqueCommandKey": "showPersonAdmin",
+      "label": "People123",
+      "commandType": "activate-workspace",
+      "targetWorkspacePath": "Admin\\People",
+      "targetWorkspaceKey": "People",
+      "iconKey": "fa-solid fa-heart"
+    },
+    {
+      "uniqueCommandKey": "showPersonAdmin2",
+      "label": "People2",
+      "commandType": "activate-workspace",
+      "targetWorkspacePath": "Admin\\People2",
+      "targetWorkspaceKey": "People",
+      "iconKey": "fa-solid fa-heart"
+    },
+    {
+      "menuFolder": "TopBar",
+      "iconKey": "Power",
+      "commandType": "navigate",
+      "routerLink": "/"
+    }
+  ],
+  "handlers": [],
+  "staticUsecaseAssignments": [
+    {
+      "usecaseKey": "PersonAdmin",
+      "targetWorkspaceKey": "People"
+    }
+  ]
+}
