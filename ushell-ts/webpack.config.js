@@ -60,6 +60,8 @@ module.exports = (env = {}) => {
   }
 
   return {
+    // asynchronous boundary (import("./App")) required by module federation for shared modules
+    entry: "./src/index.ts",
     output: {
       publicPath: "",
       // with localLibs the library sources are both shared modules and direct imports, which
@@ -90,25 +92,21 @@ module.exports = (env = {}) => {
     },
     module: {
       rules: [
-        {
-          test: /\.(js|jsx)$/,
-          exclude: /node_modules/,
-          use: {
-            loader: "babel-loader",
-          },
-        },
+        // the libraries are type-checked by their own builds: transpile only, each with its own tsconfig
         ...(useLocalLibs
-          ? [
-              {
-                test: /\.(tsx|ts)?$/,
-                include: [path.join(commonComponentsRoot, "src"), path.join(moduleBaseRoot, "src")],
-                use: {
-                  loader: "ts-loader",
-                  // the libraries are type-checked by their own builds (different tsconfig)
-                  options: { transpileOnly: true, onlyCompileBundledFiles: true },
+          ? [commonComponentsRoot, moduleBaseRoot].map((libRoot) => ({
+              test: /\.(tsx|ts)?$/,
+              include: path.join(libRoot, "src"),
+              use: {
+                loader: "ts-loader",
+                options: {
+                  instance: path.basename(libRoot),
+                  configFile: path.join(libRoot, "tsconfig.json"),
+                  transpileOnly: true,
+                  onlyCompileBundledFiles: true,
                 },
               },
-            ]
+            }))
           : []),
         {
           test: /\.(tsx|ts)?$/,
