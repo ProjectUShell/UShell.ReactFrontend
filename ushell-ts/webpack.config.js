@@ -16,11 +16,23 @@ const deps = require("./package.json").dependencies;
  *                   ../../UShell.ModuleBase.JS/src         (ushell-modulebase)
  *                 Changes there are picked up by hot reload, no separate build or 'npm link' needed.
  *
- *   npm run start:demo   =  both, against http://localhost:5300
+ *   moduleDev=<key>@<url>[,<key>@<url>]
+ *                 Serve the UI bundle of a module ('/{key}/ui/...') from its own webpack dev server
+ *                 instead of the BFF (hot reload while developing the module), e.g.
+ *                 --env moduleDev=showcase@http://localhost:3002
+ *
+ *   npm run start:demo   =  bff + localLibs, against http://localhost:5300
  */
 module.exports = (env = {}) => {
   const bffUrl = env.bff;
   const useLocalLibs = !!env.localLibs;
+  const moduleDevServers = String(env.moduleDev || "")
+    .split(",")
+    .filter((e) => e.includes("@"))
+    .map((e) => {
+      const [key, url] = [e.substring(0, e.indexOf("@")), e.substring(e.indexOf("@") + 1)];
+      return { key, url };
+    });
 
   const commonComponentsRoot = path.resolve(__dirname, "../../UShell.CommonComponents.JS");
   const moduleBaseRoot = path.resolve(__dirname, "../../UShell.ModuleBase.JS");
@@ -32,14 +44,27 @@ module.exports = (env = {}) => {
 
   const sharedDeps = { ...deps };
   if (useLocalLibs) {
-    // resolved from source (see alias); sharing them would compare against the npm versions
-    delete sharedDeps["ushell-common-components"];
-    delete sharedDeps["ushell-modulebase"];
+    // provided to the remote modules from source as well; announced with the version of the
+    // installed npm package, so that the modules' requiredVersion ranges are still satisfied
+    const localShare = (name, sourceIndex) => ({
+      import: sourceIndex,
+      singleton: true,
+      requiredVersion: false,
+      version: require(`./node_modules/${name}/package.json`).version,
+    });
+    sharedDeps["ushell-common-components"] = localShare(
+      "ushell-common-components",
+      path.join(commonComponentsRoot, "src/index.tsx"),
+    );
+    sharedDeps["ushell-modulebase"] = localShare("ushell-modulebase", path.join(moduleBaseRoot, "src/index.ts"));
   }
 
   return {
     output: {
       publicPath: "",
+      // with localLibs the library sources are both shared modules and direct imports, which
+      // yields two different chunks with the same (named) file name
+      ...(useLocalLibs ? { chunkFilename: "[name].[contenthash:8].js" } : {}),
     },
     devServer: {
       port: 3000,
@@ -48,6 +73,12 @@ module.exports = (env = {}) => {
       client: { overlay: { errors: true, warnings: false } },
       proxy: bffUrl
         ? [
+            ...moduleDevServers.map((m) => ({
+              context: [`/${m.key}/ui/`],
+              target: m.url,
+              pathRewrite: { [`^/${m.key}/ui/`]: "/" },
+              changeOrigin: true,
+            })),
             {
               context: (pathname) => isBffPath(pathname),
               target: bffUrl,
