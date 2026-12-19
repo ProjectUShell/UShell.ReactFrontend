@@ -42,40 +42,22 @@ export class PortfolioManager {
   }
 
   static commandRequiresAuthentication(command: CommandDescription): boolean {
-    if (!this.GetPortfolio().anonymousAccess) {
-      return true;
-    }
-    if (!this.GetPortfolio().anonymousAccess.authIndependentCommands) {
-      return true;
-    }
-    return !this.GetPortfolio().anonymousAccess.authIndependentCommands.find(
-      (c) => c == command.uniqueCommandKey
+    return !this.GetPortfolio().anonymousAccess?.authIndependentCommands?.includes(
+      command.uniqueCommandKey,
     );
   }
 
   static usecaseRequiresAuthentication(usecase: UsecaseDescription): boolean {
-    if (!this.GetPortfolio().anonymousAccess) {
-      return true;
-    }
-    if (!this.GetPortfolio().anonymousAccess.authIndependentCommands) {
-      return true;
-    }
-    return !this.GetPortfolio().anonymousAccess.authIndependentUsecases.find(
-      (uc) => uc == usecase.usecaseKey
+    return !this.GetPortfolio().anonymousAccess?.authIndependentUsecases?.includes(
+      usecase.usecaseKey,
     );
   }
 
   static workspaceRequiresAuthentication(
-    workspace: WorkspaceDescription
+    workspace: WorkspaceDescription,
   ): boolean {
-    if (!this.GetPortfolio().anonymousAccess) {
-      return true;
-    }
-    if (!this.GetPortfolio().anonymousAccess.authIndependentCommands) {
-      return true;
-    }
-    return !this.GetPortfolio().anonymousAccess.authIndependentWorkspaces.find(
-      (ws) => ws == workspace.workspaceKey
+    return !this.GetPortfolio().anonymousAccess?.authIndependentWorkspaces?.includes(
+      workspace.workspaceKey,
     );
   }
 
@@ -91,45 +73,32 @@ export class PortfolioManager {
 
   public static SetModule(
     portfolio: PortfolioDescription,
-    module: ModuleDescription
+    module: ModuleDescription,
   ) {
-    this._Instance = null;
     this._Instance = new PortfolioManager(new WorkspaceManager());
     this._Instance._Module = module;
     this._Instance._Portfolio = portfolio;
-    if (!this._Instance!._Portfolio.applicationScope) {
-      this._Instance!._Portfolio.applicationScope = [];
+    if (!portfolio.applicationScope) {
+      portfolio.applicationScope = [];
     }
     this._Instance.restoreAppScope();
-    PortfolioManager.externalAppScope?.forEach((v) => {
-      this._Instance!._Portfolio!.applicationScope!.push({
-        initialValue: v.value,
-        isVisible: false,
-        label: v.key,
-        switchScopeCommand: null,
-        knownValues: null,
-        dependentScopeConstraints: null,
-        dependentScopeNames: null,
-        name: v.key,
-      });
-    });
-    console.debug(
-      "after setting externalAppScope",
-      this._Instance!._Portfolio!.applicationScope
-    );
+    // values set via setAppScope() before the portfolio was loaded
+    if (PortfolioManager.externalAppScope) {
+      this._Instance.SetAppScope(PortfolioManager.externalAppScope);
+    }
   }
 
   public static GetWorkspaceManager(): WorkspaceManager {
     return PortfolioManager.GetInstance()._WorkspaceManager;
   }
 
-  private static externalAppScope: { key: string; value: string }[];
+  private static externalAppScope: { key: string; value: any }[] | null = null;
 
   private storeAppScope(appScope: ApplicationScopeEntry[]) {
     if (!this._Portfolio) return;
     localStorage.setItem(
       `appScope_${this._Portfolio.applicationTitle}`,
-      JSON.stringify(appScope)
+      JSON.stringify(appScope),
     );
   }
 
@@ -141,16 +110,32 @@ export class PortfolioManager {
   private restoreAppScope() {
     if (!this._Portfolio) return;
     const appScopeJson: string | null = localStorage.getItem(
-      `appScope_${this._Portfolio.applicationTitle}`
+      `appScope_${this._Portfolio.applicationTitle}`,
     );
     if (!appScopeJson) return;
-    const appScope: ApplicationScopeEntry[] = JSON.parse(appScopeJson);
-    if (!appScope) return;
-    this._Portfolio.applicationScope = appScope;
+    let appScope: ApplicationScopeEntry[] | null = null;
+    try {
+      appScope = JSON.parse(appScopeJson);
+    } catch {
+      console.warn("Ignoring an invalid stored application scope");
+    }
+    if (!Array.isArray(appScope)) return;
+    // only the values are restored: labels, known values etc. come from the current portfolio
+    const declared: ApplicationScopeEntry[] =
+      this._Portfolio.applicationScope || [];
+    for (const stored of appScope) {
+      const entry = declared.find((d) => d.name == stored.name);
+      if (entry) {
+        entry.initialValue = stored.initialValue;
+      } else {
+        declared.push(stored);
+      }
+    }
+    this._Portfolio.applicationScope = declared;
   }
 
-  public SetAppScope(values: { key: string; value: string }[]) {
-    console.log("set appscope", values);
+  /** Sets values of the application scope (unknown keys become invisible entries) and stores them. */
+  public SetAppScope(values: { key: string; value: any }[]) {
     if (!this._Portfolio) {
       PortfolioManager.externalAppScope = values;
       return;
@@ -158,11 +143,13 @@ export class PortfolioManager {
     if (!this._Portfolio.applicationScope) {
       this._Portfolio.applicationScope = [];
     }
+    const appScope: ApplicationScopeEntry[] = this._Portfolio.applicationScope;
     values.forEach((v) => {
-      let currentEntry: ApplicationScopeEntry | undefined =
-        this._Portfolio?.applicationScope!.find((ase) => ase.name == v.key);
-      if (!currentEntry) {
-        currentEntry = {
+      const currentEntry = appScope.find((ase) => ase.name == v.key);
+      if (currentEntry) {
+        currentEntry.initialValue = v.value;
+      } else {
+        appScope.push({
           initialValue: v.value,
           isVisible: false,
           label: v.key,
@@ -171,13 +158,9 @@ export class PortfolioManager {
           dependentScopeConstraints: null,
           dependentScopeNames: null,
           name: v.key,
-        };
-      } else {
-        currentEntry.initialValue = v.value;
+        });
       }
-
-      // this._Portfolio!.applicationScope![v.key] = currentEntry;
     });
-    this.storeAppScope(this._Portfolio.applicationScope);
+    this.storeAppScope(appScope);
   }
 }

@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from "react";
-import { PortfolioManager } from "../../portfolio-handling/PortfolioManager";
+import React, { useEffect } from "react";
 import { AuthTokenConfig } from "ushell-portfoliodescription";
-import { TokenService } from "../TokenService";
 import { useNavigate } from "react-router-dom";
+import { TokenService } from "../TokenService";
 
 const IFrameLogin: React.FC<{
   tokenConfig: AuthTokenConfig;
@@ -11,36 +10,31 @@ const IFrameLogin: React.FC<{
   onClose: () => void;
   portfolio: string | null;
 }> = ({ tokenSourceUid, redirectUri, tokenConfig, onClose, portfolio }) => {
+  const navigate = useNavigate();
   const oauthUrl: string | null = TokenService.buildOAuthUrl(
     tokenConfig,
     redirectUri,
     tokenSourceUid,
     portfolio,
-    false
+    false,
   );
 
-  if (!oauthUrl) {
-    return <div>nope</div>;
-  }
-
-  const navigate = useNavigate();
-  const [done, setDone] = useState(false);
-
+  // the shell inside the iframe stores the token; as soon as it is there, continue in this window
   useEffect(() => {
-    if (done) {
-      if (portfolio) {
-        navigate("/?portfolio=" + portfolio);
-      } else {
-        navigate("/");
+    const interval = setInterval(() => {
+      if (TokenService.getToken(tokenSourceUid)) {
+        clearInterval(interval);
+        navigate(
+          portfolio ? "/?portfolio=" + encodeURIComponent(portfolio) : "/",
+        );
       }
-    }
-  }, [done]);
+    }, 500);
+    return () => clearInterval(interval);
+  }, [tokenSourceUid, portfolio, navigate]);
 
-  const checkPopup = setInterval(() => {
-    if (TokenService.isAuthenticated(tokenSourceUid)) {
-      setDone(true);
-    }
-  }, 1000);
+  if (!oauthUrl) {
+    return <div>No authentication endpoint configured.</div>;
+  }
 
   return (
     <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-1/2">
@@ -48,6 +42,7 @@ const IFrameLogin: React.FC<{
         <iframe
           className="w-full h-[calc(100vh-12rem)]"
           src={oauthUrl}
+          title="Sign in"
         ></iframe>
         <div className="flex justify-end">
           <button

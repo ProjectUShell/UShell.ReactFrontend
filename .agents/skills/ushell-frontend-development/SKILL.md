@@ -25,13 +25,16 @@ description: Implementation-specific entry skill for UShell.ReactFrontend (the U
   - `npm test` / `npm run test:watch` (Vitest), `npm run typecheck`.
   - Styles: `src/styles/shell.css` is the one stylesheet (Tailwind + theme + base of ushell-common-components); `shell.local-libs.css` is swapped in by webpack for `--env localLibs`.
   - All options are documented at the top of `webpack.config.js`.
-- `vers/` - KVU versioning (`versioninfo.json`, `changelog.md`). **Never edit `vers/changelog.md`.**
+- `vers/` - KVU versioning (`versioninfo.json`, `changelog.md`). `vers/changelog.md` (KVU, https://github.com/KornSW/VersioningUtil): every commit adds its changes under `## Upcoming Changes` (replace `*(none)*`), one ` - ` line each; prefix `New Feature:` (minor) or `Breaking Change:` (major), plain lines count as patch. Never edit the head or the version history - `kvu.exe` moves the entries into a new version section on release.
 
 ## Key files (`ushell-ts/src`)
 
 | Area | Files |
 |---|---|
-| Bootstrap, global exposure (`globalWorkspaceManager`, `setAppScope`), `headless` mode | `App.tsx` |
+| Entry (async boundary for module federation) | `index.ts` -> `bootstrap.tsx` (router, render, globals `globalWorkspaceManager`/`setAppScope`) |
+| Boot chain (portfolio, sign-in, datastores), shell layout, `headless` mode | `App.tsx` |
+| Base path, portfolio location, OAuth redirect uri | `basePath.ts` |
+| Hosting/release contract of the HTML template | `index.html` (comment), `webpack.config.js` (`minimizeOptions.html: false`) |
 | Portfolio/module loading, ApplicationScope runtime | `portfolio-handling/PortfolioLoader.ts`, `PortfolioManager.ts` |
 | Menus | `portfolio-handling/MenuBuilder.tsx`, `PortfolioBasedMenuService.tsx` |
 | `mapDynamic` resolution | `portfolio-handling/ArgumentMapper.ts` |
@@ -46,7 +49,9 @@ description: Implementation-specific entry skill for UShell.ReactFrontend (the U
 
 - Consumed contracts: `ushell-portfoliodescription`, `ushell-modulebase`, `ushell-common-components`. A new descriptive attribute or widget capability is added **there first**, then consumed here.
 - Every change stays backwards compatible with existing portfolios, modules, remote widgets, globals exposed on `globalThis` and persisted `localStorage` state (see `ushell-architecture` §6).
-- Reusable UI goes to CommonComponents, not here.
+- Reusable UI goes to CommonComponents, not here. Import CommonComponents only from the package index (`ushell-common-components`), never from `dist/esm` or `dist/cjs`; a missing export is added to the CC index first.
+- No work at import time (no singletons created in module scope, no `setState` during render); register callbacks on non-React managers once and let them read the latest values from a ref.
+- Never log tokens, codes or OAuth responses.
 - When touching `WorkspaceManager.tsx`, prefer extracting the touched responsibility (command pipeline, instance management) over growing the file.
 - Reference backlog IDs (`UB-xx` from `UShell.Docs/doc/backlog.md`) in commit messages and PR descriptions.
 

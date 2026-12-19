@@ -1,17 +1,15 @@
 import React from "react";
 import { UsecaseState } from "ushell-modulebase";
-import { WorkspaceManager } from "../WorkspaceManager";
 import { PortfolioManager } from "../../portfolio-handling/PortfolioManager";
 import { WidgetHost } from "../../portfolio-handling/WidgetHost";
-import Modal3 from "ushell-common-components/dist/cjs/_Atoms/Modal3";
-import XMark from "../../shell-layout/_Icons/XMark";
+import { Modal } from "ushell-common-components";
 
 const UsecaseModal: React.FC<{
   usecaseState: UsecaseState;
   terminate: () => void;
 }> = ({ usecaseState, terminate }) => {
   return (
-    <Modal3
+    <Modal
       title={usecaseState.title}
       // top="10px"
       // bottom="10%"
@@ -25,7 +23,7 @@ const UsecaseModal: React.FC<{
           widgetHost: new WidgetHost(),
         })}
       </div>
-    </Modal3>
+    </Modal>
   );
 };
 

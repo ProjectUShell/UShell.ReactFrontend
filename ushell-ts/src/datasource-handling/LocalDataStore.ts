@@ -1,6 +1,6 @@
 import { IDataStore, IDataSource } from "ushell-modulebase";
 import { SchemaRoot } from "fusefx-modeldescription";
-import { LocalStoreDataSource } from "ushell-common-components/dist/cjs/data/LocalStoreDataSource";
+import { LocalStoreDataSource } from "ushell-common-components";
 
 export class LocalDataStore implements IDataStore {
   private schemaRoot: SchemaRoot | null = null;
@@ -21,6 +21,11 @@ export class LocalDataStore implements IDataStore {
   async init(): Promise<void> {
     if (typeof this.schemaSource === "string") {
       const response = await fetch(this.schemaSource);
+      if (!response.ok) {
+        throw new Error(
+          `GET ${this.schemaSource} failed: ${response.status} ${response.statusText}`,
+        );
+      }
       this.schemaRoot = await response.json();
     } else {
       this.schemaRoot = this.schemaSource;
@@ -31,7 +36,7 @@ export class LocalDataStore implements IDataStore {
       for (const entity of this.schemaRoot.entities) {
         this.dataSources.set(
           entity.name,
-          new LocalStoreDataSource(entity.name, entity)
+          new LocalStoreDataSource(entity.name, entity),
         );
       }
     }

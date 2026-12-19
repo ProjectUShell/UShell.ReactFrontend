@@ -31,6 +31,7 @@ const deps = require("./package.json").dependencies;
  */
 module.exports = (env = {}, argv = {}) => {
   const isDevServer = !!env.WEBPACK_SERVE;
+  const isProduction = argv.mode === "production";
   const bffUrl = env.bff || "http://localhost:5300";
   const useLocalLibs = !!env.localLibs;
   const moduleDevServers = parseModuleDevServers(env.moduleDev);
@@ -48,7 +49,10 @@ module.exports = (env = {}, argv = {}) => {
       // yields two different chunks with the same (named) file name
       ...(useLocalLibs ? { chunkFilename: "[name].[contenthash:8].js" } : {}),
     },
-    devtool: argv.mode === "production" ? false : "eval-cheap-module-source-map",
+    devtool: isProduction ? false : "eval-cheap-module-source-map",
+    // index.html is minified by HtmlWebpackPlugin (keeping the markup the hosting rewrites);
+    // webpack's own html minifier (experiments.html) would strip the attribute quotes again
+    optimization: { minimizeOptions: { html: false } },
     devServer: isDevServer
       ? {
           port: 3000,
@@ -123,9 +127,21 @@ module.exports = (env = {}, argv = {}) => {
       }),
       new HtmlWebpackPlugin({
         template: "./src/index.html",
-        // dev server: the portfolio is served (proxied) from the root, as UniversalBFF does it;
-        // production: unchanged default of the released bundle
-        portfolioLocation: isDevServer ? "/" : "http://localhost:55702/portfolio",
+        // dev server: the portfolio is served (proxied) from the root, as UniversalBFF does it.
+        // production: no meta tag - the hosting inserts it, without hosting '<base>portfolio' is used
+        portfolioLocation: isDevServer ? "/" : "",
+        versionLabel: isDevServer ? "dev" : "{{currentVersion}}",
+        // the hosting looks for the literal '<base href="/"/>': keep quotes and closing slashes
+        minify: isProduction
+          ? {
+              collapseWhitespace: true,
+              keepClosingSlash: true,
+              removeComments: true,
+              removeAttributeQuotes: false,
+              removeRedundantAttributes: false,
+              useShortDoctype: true,
+            }
+          : false,
       }),
     ],
   };

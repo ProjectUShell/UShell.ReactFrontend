@@ -5,11 +5,13 @@ import {
 } from "fusefx-modeldescription";
 import { IDataSource, IDataSourceManager, IDataStore } from "ushell-modulebase";
 import { PortfolioManager } from "../portfolio-handling/PortfolioManager";
-import { DatastoreDescription } from "ushell-portfoliodescription";
+import {
+  DatasourceDescription,
+  DatastoreDescription,
+} from "ushell-portfoliodescription";
 import { FuseDataStore } from "ushell-common-components";
 import { TokenService } from "../authentication/TokenService";
 import { ArgumentMapper } from "../portfolio-handling/ArgumentMapper";
-import { PortfolioBasedMenuService } from "../portfolio-handling/PortfolioBasedMenuService";
 import { LocalDataStore } from "./LocalDataStore";
 
 export class DatasourceManager implements IDataSourceManager {
@@ -27,54 +29,79 @@ export class DatasourceManager implements IDataSourceManager {
   private _Stores: { [key: string]: IDataStore } = {};
   private _SchemaRoot: SchemaRoot | null = null;
 
-  tryGetDataSourceByUid(uid: string): Promise<IDataSource | null> {
-    throw new Error("Method not implemented.");
+  /**
+   * A datasource declared in a module description (`datasources`): addressed by its uid, served by
+   * the datastore that knows its entity (optionally restricted by providerArguments.storeName).
+   */
+  async tryGetDataSourceByUid(uid: string): Promise<IDataSource | null> {
+    const description: DatasourceDescription | undefined =
+      PortfolioManager.GetModule().datasources?.find(
+        (d) => d.datasourceUid?.toLowerCase() == uid.toLowerCase(),
+      );
+    if (!description?.entityName) return null;
+    return this.tryGetDataSource(
+      description.entityName,
+      (description.providerArguments as any)?.storeName,
+    );
   }
 
   static isInitialized(): boolean {
     return this._Instance !== null && this._Instance._IsInitialized;
   }
 
-  init(): Promise<void> {
+  /** keys of the datastores whose initialization failed (they are left out) */
+  getFailedStoreKeys(): string[] {
+    return [...this._FailedStoreKeys];
+  }
+
+  private _FailedStoreKeys: string[] = [];
+
+  /**
+   * (Re)creates all datastores of the current module description and initializes them in
+   * parallel. A store that cannot be initialized is reported and left out - the others work.
+   */
+  async init(): Promise<void> {
     this._IsInitialized = false;
-    return new Promise<void>((resolve) => {
-      console.debug(
-        "init DatasourceManager",
-        PortfolioManager.GetModule().datastores
-      );
-      this._Stores = {};
-      PortfolioManager.GetModule().datastores?.forEach((ds) => {
-        const dataStore: IDataStore | null =
-          DatasourceManager.tryCreateDataStore(ds);
-        if (dataStore) {
-          console.log("adding dataStore", ds);
-          this._Stores[ds.key] = dataStore;
-        }
-      });
-      FuseDataStore.getTokenMethod = (tokenSourceUid: string) => {
-        return TokenService.getToken(tokenSourceUid)!;
-      };
-      this.initDataStores(0).then(() => {
-        this._IsInitialized = true;
-        return resolve();
-      });
+    this._Stores = {};
+    this._SchemaRoot = null;
+    this._FailedStoreKeys = [];
+    FuseDataStore.getTokenMethod = (tokenSourceUid: string) => {
+      return TokenService.getToken(tokenSourceUid)!;
+    };
+
+    const candidates: { key: string; store: IDataStore }[] = [];
+    PortfolioManager.GetModule().datastores?.forEach((ds) => {
+      const dataStore: IDataStore | null =
+        DatasourceManager.tryCreateDataStore(ds);
+      if (dataStore) {
+        candidates.push({ key: ds.key, store: dataStore });
+      } else {
+        console.error(
+          `Datastore '${ds.key}' has an unknown providerClass '${ds.providerClass}'`,
+        );
+      }
     });
+
+    const results = await Promise.allSettled(
+      candidates.map((c) => c.store.init()),
+    );
+    // keep the declared order: the schema of earlier stores wins on name collisions
+    results.forEach((result, i) => {
+      const { key, store } = candidates[i];
+      if (result.status === "fulfilled") {
+        this._Stores[key] = store;
+        this.appendEntitySchema(store.getSchemaRoot());
+      } else {
+        this._FailedStoreKeys.push(key);
+        console.error(
+          `Datastore '${key}' could not be initialized`,
+          result.reason,
+        );
+      }
+    });
+    this._IsInitialized = true;
   }
-  initDataStores(i: number): Promise<void> {
-    const key: string = Object.keys(this._Stores)[i];
-    if (i > Object.keys(this._Stores).length - 1) {
-      return new Promise<void>((resolve) => resolve());
-    }
-    return this._Stores[key]
-      .init()
-      .then(() => {
-        const ds: IDataStore = this._Stores[key];
-        console.debug(`DataStore initialized.`, ds);
-        this.appendEntitySchema(ds.getSchemaRoot());
-        return this.initDataStores(i + 1);
-      })
-      .catch((e) => console.error("Exception in initDataStores: " + e));
-  }
+
   appendEntitySchema(sr: SchemaRoot) {
     if (!this._SchemaRoot) {
       this._SchemaRoot = { ...sr };
@@ -98,7 +125,7 @@ export class DatasourceManager implements IDataSourceManager {
             e.primaryEntityName == relation.primaryEntityName &&
             e.foreignEntityName == relation.foreignEntityName &&
             (e.foreignKeyIndexName == relation.foreignKeyIndexName ||
-              e.primaryNavigationName == relation.primaryEntityName)
+              e.primaryNavigationName == relation.primaryNavigationName),
         );
       if (!existing) {
         this._SchemaRoot?.relations.push(relation);
@@ -121,7 +148,7 @@ export class DatasourceManager implements IDataSourceManager {
         const additionalBodyArgs: any = ArgumentMapper.resolveDynamicMapping(
           ds.providerArguments["additionalBodyArgs"],
           {},
-          true
+          true,
         );
         if (
           PortfolioManager.GetPortfolio().applicationScope &&
@@ -132,7 +159,7 @@ export class DatasourceManager implements IDataSourceManager {
           for (let appScopeEntry of PortfolioManager.GetPortfolio()
             .applicationScope!) {
             const appScopeValue = this.pickAppScopeValueLabel(
-              appScopeEntry.initialValue
+              appScopeEntry.initialValue,
             );
             additionalBodyArgs["_"][appScopeEntry.name] = appScopeValue;
           }
@@ -141,7 +168,7 @@ export class DatasourceManager implements IDataSourceManager {
         const additionalHeaderArgs: any = ArgumentMapper.resolveDynamicMapping(
           ds.providerArguments["additionalHeaderArgs"],
           {},
-          true
+          true,
         );
         for (let headerKey in additionalHeaderArgs) {
           const originalValue =
@@ -155,7 +182,7 @@ export class DatasourceManager implements IDataSourceManager {
               ArgumentMapper.resolveDynamicMapping(
                 ds.providerArguments["additionalHeaderArgs"][headerKey],
                 {},
-                true
+                true,
               );
           }
         }
@@ -167,19 +194,17 @@ export class DatasourceManager implements IDataSourceManager {
           ds.providerArguments["tokenSourceUid"],
           () => additionalBodyArgs,
           ds.providerArguments["getSchemaMethod"],
-          () => additionalHeaderArgs
+          () => additionalHeaderArgs,
         );
       case "localstore":
-        console.log("creating local data store", ds);
         return new LocalDataStore(ds.providerArguments["schema"] as string);
     }
     return null;
   }
   tryGetDataSource(
     entityName: string,
-    storeName?: string | undefined
+    storeName?: string | undefined,
   ): IDataSource | null {
-    console.log("tryGetDataSource", storeName);
     for (let dataStoreKey in this._Stores) {
       const dataStore: IDataStore = this._Stores[dataStoreKey];
       if (storeName && dataStoreKey != storeName) continue;
@@ -189,7 +214,6 @@ export class DatasourceManager implements IDataSourceManager {
     return null;
   }
   getSchemaRoot(): SchemaRoot {
-    if (Object.keys(this._Stores).length == 0) return new SchemaRoot();
-    return this._SchemaRoot!;
+    return this._SchemaRoot ?? new SchemaRoot();
   }
 }

@@ -1,5 +1,5 @@
 import React from "react";
-import DropdownSelect from "ushell-common-components/dist/cjs/_Atoms/DropdownSelect";
+import { DropdownSelect } from "ushell-common-components";
 import { PortfolioManager } from "../PortfolioManager";
 import { ApplicationScopeEntry } from "ushell-portfoliodescription";
 
@@ -34,7 +34,7 @@ const AppScopeDropdown: React.FC<{ entry: ApplicationScopeEntry }> = ({
         onOptionSet={(option: { label: string; value: string } | null) => {
           PortfolioManager.GetWorkspaceManager().switchScope(
             entry.name || "",
-            option?.value
+            option?.value,
           );
         }}
       ></DropdownSelect>

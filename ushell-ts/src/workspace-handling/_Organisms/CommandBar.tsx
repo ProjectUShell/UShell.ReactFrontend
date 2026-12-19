@@ -1,7 +1,7 @@
 import React from "react";
 import { CommandDescription } from "ushell-portfoliodescription";
 import { PortfolioManager } from "../../portfolio-handling/PortfolioManager";
-import { IWidget, UsecaseState } from "ushell-modulebase";
+import { UsecaseState } from "ushell-modulebase";
 
 const CommandBar: React.FC<{
   commands: CommandDescription[];
@@ -11,6 +11,7 @@ const CommandBar: React.FC<{
     <>
       {commands.map((c) => (
         <button
+          key={c.uniqueCommandKey}
           className="hover:bg-bg1 dark:hover:bg-bg1dark 
           border border-navigationBorder dark:border-navigationBorderDark p-1 rounded-xs"
           onClick={() =>
@@ -19,8 +20,8 @@ const CommandBar: React.FC<{
               null,
               PortfolioManager.GetWorkspaceManager().getUsecaseState(
                 usecaseState.parentWorkspaceKey,
-                usecaseState.usecaseInstanceUid
-              )?.unitOfWork
+                usecaseState.usecaseInstanceUid,
+              )?.unitOfWork,
             )
           }
         >

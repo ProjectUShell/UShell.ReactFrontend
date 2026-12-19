@@ -1,19 +1,17 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <title>UShell ({{currentVersion}})</title>
-    <!-- <link rel="icon" href="ushell.png" type="image/x-icon" /> -->
-    <base href="/" />
-    <meta name="description" content="" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="portfolioLocation" content="<%= htmlWebpackPlugin.options.portfolioLocation %>" />
-    <!-- <meta name="portfolioLocation" content="https://localhost:7288/portfolio" /> -->
-    <link rel="stylesheet" href="" />
+    <!-- contract with the release and the hosting (UShell.FrontendBundle):
+         - {{currentVersion}} is replaced by the release tooling (dev server: 'dev')
+         - the hosting replaces the title and exactly '<base href="/"/>' (+ portfolioLocation meta tag)
+         so the built page must keep that exact markup (see minify options in webpack.config.js) -->
+    <title>UShell (<%= htmlWebpackPlugin.options.versionLabel %>)</title>
+    <base href="/"/>
+    <% if (htmlWebpackPlugin.options.portfolioLocation) { %><meta name="portfolioLocation" content="<%= htmlWebpackPlugin.options.portfolioLocation %>" /><% } %>
   </head>
   <body>
     <div id="root"></div>
-    <div id="root2"></div>
   </body>
 </html>

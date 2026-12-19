@@ -7,10 +7,10 @@ export const Demo: ReactFCModule = ({ widget }) => {
   return (
     <div className="w-full h-full flex">
       <div className="m-auto">
-        {Object.entries(data).map(([key, value], i) => (
+        {Object.entries(data || {}).map(([key, value], i) => (
           <div key={i} className="flex gap-2">
             <p>{key}:</p>
-            <p>{(value as any).toString()}</p>
+            <p>{value == null ? "" : String(value)}</p>
           </div>
         ))}
       </div>

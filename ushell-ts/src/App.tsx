@@ -1,173 +1,203 @@
 import React, { useEffect, useRef, useState } from "react";
-import * as ReactDOMClient from "react-dom/client";
+import { useNavigate, useSearchParams } from "react-router-dom";
 
 import "./styles/shell.css";
-// import ShellLayout from "./shell-layout/_Templates/ShellLayout";
-import { ShellLayout } from "ushell-common-components";
-import { containsItem, ShellMenu } from "./shell-layout/ShellMenu";
-
 import {
-  createBrowserRouter,
-  Navigate,
-  RouterProvider,
-  useNavigate,
-  useSearchParams,
-} from "react-router-dom";
-
-// import { UShellLayout } from "ushell-common-components";
+  ColorMode,
+  findMenuItem,
+  loadShellMenuStates,
+  loadShellSettings,
+  saveShellMenuState,
+  ShellLayout,
+  ShellMenu,
+  ShellMenuState,
+} from "ushell-common-components";
 import { UsecaseState } from "ushell-modulebase";
+import { CommandDescription } from "ushell-portfoliodescription";
+
 import Workspace from "./workspace-handling/_Templates/Workspace";
+import UsecaseModal from "./workspace-handling/_Templates/UsecaseModal";
+import AppBreadcrumb, {
+  AppBreadcrumbItem,
+  forceBreadcrumbItem,
+  pushBreadcrumbItem,
+} from "./workspace-handling/_Molecules/AppBreadcrumb";
+import { WorkspaceManager } from "./workspace-handling/WorkspaceManager";
 import { PortfolioManager } from "./portfolio-handling/PortfolioManager";
 import { PortfolioBasedMenuService } from "./portfolio-handling/PortfolioBasedMenuService";
 import { PortfolioLoader } from "./portfolio-handling/PortfolioLoader";
-import ProtectedRoute from "./authentication/ProtectedRoute";
-import { WorkspaceManager } from "./workspace-handling/WorkspaceManager";
-import {
-  TokenResolveResult,
-  TokenService,
-} from "./authentication/TokenService";
-import LogonPage from "./authentication/Components/LogonPage";
-import { AuthTokenInfo } from "./authentication/AuthTokenInfo";
-import { DatasourceManager } from "./datasource-handling/DatasourceManager";
-import {
-  loadShellMenuStates,
-  saveShellMenuState,
-  ShellMenuState,
-} from "ushell-common-components/dist/esm/components/shell-layout/ShellMenuState";
-
-import UsecaseModal from "./workspace-handling/_Templates/UsecaseModal";
-import { ColorMode, loadShellSettings } from "./shell-layout/ShellSettings";
-import AppBreadcrumb, {
-  AppBreadcrumbItem,
-} from "./workspace-handling/_Molecules/AppBreadcrumb";
 import { WidgetHost } from "./portfolio-handling/WidgetHost";
-import { CommandDescription } from "ushell-portfoliodescription";
+import { TokenService } from "./authentication/TokenService";
+import { DatasourceManager } from "./datasource-handling/DatasourceManager";
+import { pickPortfolioLocation } from "./basePath";
 
-const glob: any = globalThis;
-glob.globalWorkspaceManager = PortfolioManager.GetWorkspaceManager();
-glob.setAppScope = (x: any) => PortfolioManager.GetInstance().SetAppScope(x);
+const DEFAULT_LOGO = "ushell-whitebg.png";
 
-export const pickBasePath = () => {
-  let baseHref = (document.getElementsByTagName("base")[0] || { href: "/" })
-    .href;
+/** what the shell shows when it was opened as OAuth redirect target inside a popup or iframe */
+type LoginCallbackState = "none" | "closing" | "signedIn" | "failed";
 
-  //Because of some strange magic, the browser automatically prepends the
-  //hostname to the base-href. Also when reading the base-tag directly
-  //from the html-head! So we need to remove the host to get the plain
-  //configured value (a directory-url, relative to the root of the webserver)
-  baseHref = baseHref.replace("://", "");
-  let pos = baseHref.indexOf("/");
-  if (pos < 0) {
-    baseHref = "/";
-  } else {
-    baseHref = baseHref.substring(pos);
-  }
-
-  return baseHref;
-};
-
-const plm: any = document.querySelector('meta[name="portfolioLocation"]');
-const portfolioLocation: string = plm
-  ? plm.content
-  : pickBasePath() + "portfolio";
-
-console.debug("portfolioLocation", portfolioLocation);
+/** the values the WorkspaceManager callbacks need - always the ones of the latest render */
+interface LatestAppValues {
+  menu: ShellMenu | null;
+  portfolio: string | null;
+  navigate: (url: string) => void;
+}
 
 const App = () => {
   const navigate = useNavigate();
-  const [loadingApp, setLoadingApp] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
+  const headless: boolean = searchParams.get("headless") != null;
 
-  const headless: string | null = searchParams.get("headless");
-
-  // states
+  const [booted, setBooted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loginCallbackState, setLoginCallbackState] =
+    useState<LoginCallbackState>("none");
   const [menu, setMenu] = useState<ShellMenu | null>(null);
-  const [appBreadcrumbItems, setAppBreacdrumbItems] = useState<
+  const [appBreadcrumbItems, setAppBreadcrumbItems] = useState<
     AppBreadcrumbItem[]
   >([]);
-
-  const [error, setError] = useState<string | null>(null);
-
   const [modalUsecaseState, setModalUsecaseState] =
     useState<UsecaseState | null>(null);
+  // bumped when a token changes in another document (login iframe/popup, other tab)
+  const [tokenVersion, setTokenVersion] = useState(0);
+  // the shell menu reads the active item from the local storage while rendering
+  const [, setMenuStateVersion] = useState(0);
 
-  const [closing, setClosing] = useState(false);
-
-  const [r, setR] = useState(0);
-  // const [shellMenuState, setShellMenuState] = useState<ShellMenuState>(
-  //   loadShellMenuState()
-  // );
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-
-  const authTokenInfo: AuthTokenInfo = TokenService.tryGetAuthTokenInfo(
-    location,
+  // the portfolio comes from the url - or, right after an OAuth redirect, from the OAuth state
+  const authTokenInfo = TokenService.tryGetAuthTokenInfo(
+    window.location,
     searchParams,
   );
+  const portfolio: string | null =
+    searchParams.get("portfolio") ||
+    authTokenInfo.stateFromUrlQuery?.portfolio ||
+    null;
 
-  if (authTokenInfo.stateFromUrlQuery.portfolio) {
-    console.debug(
-      "Setting portfolio from oauth-state: ",
-      authTokenInfo.stateFromUrlQuery.portfolio,
-    );
-    searchParams.set("portfolio", authTokenInfo.stateFromUrlQuery.portfolio);
-  }
+  const latest = useRef<LatestAppValues>({ menu, portfolio, navigate });
+  // sign-in state the datastores were initialized with (their schemas need the token)
+  const datastoresAuthState = useRef<boolean | null>(null);
+  const [reloadingDatastores, setReloadingDatastores] = useState(false);
+  latest.current = { menu, portfolio, navigate };
 
-  const portfolio: string | null = searchParams.get("portfolio");
-
-  // effects
+  // boot: portfolio + modules -> OAuth response -> datastores -> menu
   useEffect(() => {
-    console.log("useEffect portfolioLocation");
-    PortfolioManager.SetPortfolioLocation(portfolioLocation);
-  }, [portfolioLocation]);
+    let cancelled = false;
+    const portfolioLocation = pickPortfolioLocation();
+    setBooted(false);
+    setError(null);
 
-  useEffect(() => {
-    console.log("useEffect portfolio");
-    console.debug("App booting portfolio", portfolio);
-    setLoadingApp(true);
-    PortfolioLoader.loadModuleDescription(portfolioLocation, portfolio)
-      .then((p) => {
-        PortfolioManager.SetModule(p.portfolio, p.module);
+    (async () => {
+      try {
+        const loaded = await PortfolioLoader.loadModuleDescription(
+          portfolioLocation,
+          portfolio,
+        );
+        if (cancelled) return;
+        PortfolioManager.SetPortfolioLocation(portfolioLocation);
+        PortfolioManager.SetModule(loaded.portfolio, loaded.module);
 
-        TokenService.resolveAuthTokenInfo(
+        if (portfolio && !searchParams.get("portfolio")) {
+          searchParams.set("portfolio", portfolio);
+        }
+        const tokenResult = await TokenService.resolveAuthTokenInfo(
           authTokenInfo,
           searchParams,
           setSearchParams,
-        )
-          .then((result: TokenResolveResult) => {
-            if (!result.noParams && result.wasPopup) {
-              setClosing(true);
-              window.close();
-            }
-            if (!result.noParams && !result.success) {
-              throw "Unauthorized";
-            }
-          })
-          .then(() => {
-            DatasourceManager.Instance()
-              .init()
-              .then(() => {
-                console.log("set menu because portfolio change");
-                TokenService.setRuntimeTagsFromTokenScopes();
-                setMenu(PortfolioBasedMenuService.buildMenuFromModule());
-                setLoadingApp(false);
-              });
-          });
-      })
-      .catch((err) => {
+        );
+        if (cancelled) return;
+        if (!tokenResult.noParams) {
+          if (tokenResult.wasPopup) {
+            // the popup did its job: the opener sees the token in the local storage
+            setLoginCallbackState("closing");
+            window.close();
+            return;
+          }
+          if (window.self !== window.top) {
+            // OAuth redirect inside the login iframe: the embedding shell takes over
+            setLoginCallbackState(tokenResult.success ? "signedIn" : "failed");
+            return;
+          }
+          if (!tokenResult.success) {
+            throw new Error("The sign-in could not be completed.");
+          }
+        }
+
+        await DatasourceManager.Instance().init();
+        if (cancelled) return;
+        datastoresAuthState.current = TokenService.isUiAuthenticated();
+        TokenService.setRuntimeTagsFromTokenScopes();
+        setMenu(PortfolioBasedMenuService.buildMenuFromModule());
+        setBooted(true);
+      } catch (err) {
+        if (cancelled) return;
         console.error(
-          `Error loading portfolio (PortfolioLocation = ${portfolioLocation})`,
+          `Error loading portfolio '${portfolio ?? "default"}' (portfolio location: ${portfolioLocation})`,
           err,
         );
         setError(
-          "Error loading portfolio. Please check the console for more details.",
+          "Error loading the portfolio. Please check the console for more details.",
         );
-      });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // the OAuth parameters are read once per portfolio (they are removed from the url afterwards)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [portfolio]);
 
-  // useEffect(() => {
-  //   console.log("useEffect shellMenuState");
-  //   saveShellMenuState(shellMenuState);
-  // }, [shellMenuState]);
+  // tokens written by the login iframe/popup (or another tab) arrive as storage events
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key.includes("token_")) {
+        setTokenVersion((v) => v + 1);
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  // after signing in or out: reload the datastores (their schemas need the token) and rebuild the
+  // menu (commands can require authentication or runtime tags from the token scopes)
+  const uiAuthenticated: boolean = booted && TokenService.isUiAuthenticated();
+  useEffect(() => {
+    if (!booted) return;
+    let cancelled = false;
+    (async () => {
+      if (datastoresAuthState.current !== uiAuthenticated) {
+        setReloadingDatastores(true);
+        try {
+          await DatasourceManager.Instance().init();
+        } catch (err) {
+          console.error(
+            "Reloading the datastores after sign-in/out failed",
+            err,
+          );
+        }
+        if (cancelled) return;
+        datastoresAuthState.current = uiAuthenticated;
+        setReloadingDatastores(false);
+      }
+      TokenService.setRuntimeTagsFromTokenScopes();
+      setMenu(PortfolioBasedMenuService.buildMenuFromModule());
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [booted, uiAuthenticated, tokenVersion]);
+
+  if (loginCallbackState !== "none") {
+    return (
+      <div className="h-screen w-screen flex items-center justify-center p-4 text-center">
+        {loginCallbackState === "failed"
+          ? "The sign-in could not be completed."
+          : loginCallbackState === "signedIn"
+            ? "Signed in."
+            : "Closing..."}
+      </div>
+    );
+  }
 
   if (error) {
     return (
@@ -177,274 +207,74 @@ const App = () => {
     );
   }
 
-  if (closing) {
-    return <div>closing...</div>;
-  }
-
-  if (loadingApp) {
+  if (!booted || !PortfolioManager.GetPortfolio()) {
     return (
-      <div
-        className="w-screen h-screen flex bg-gray-500 p-4
-       border-0 border-red-400"
-      >
-        Loading {portfolio ? ` (Portfolio: ${portfolio})` : "Default Portfolio"}
+      <div className="w-screen h-screen flex p-4">
+        Loading {portfolio ? `portfolio '${portfolio}'` : "default portfolio"}
         ...
       </div>
     );
   }
 
-  // debug useEffects
+  bindWorkspaceManager(PortfolioManager.GetWorkspaceManager(), latest, {
+    setMenu,
+    setModalUsecaseState,
+    setAppBreadcrumbItems,
+    rerenderMenu: () => setMenuStateVersion((v) => v + 1),
+  });
 
-  // useEffect(() => {
-  //   console.log("useEffect closing");
-  // }, [closing]);
-
-  // useEffect(() => {
-  //   console.log("useEffect menu");
-  // }, [menu]);
-
-  // useEffect(() => {
-  //   console.log("useEffect appBreadcrumbItems");
-  // }, [appBreadcrumbItems]);
-
-  // useEffect(() => {
-  //   console.log("useEffect isAuthenticated");
-  // }, [isAuthenticated]);
-
-  // useEffect(() => {
-  //   console.log("useEffect shellMenuState");
-  // }, [shellMenuState]);
-
-  // useEffect(() => {
-  //   console.log("useEffect modalUsecaseState");
-  // }, [modalUsecaseState]);
-
-  // init managers
-  PortfolioManager.GetWorkspaceManager().navigateMethod = (url: string) => {
-    const basePath = pickBasePath();
-    let targetUrl = url;
-    if (url === "//") {
-      targetUrl = "/";
-    } else if (!url.startsWith("/") && !url.startsWith("http")) {
-      // Prepend basePath for relative URLs
-      // targetUrl = basePath.replace(/\/$/, "") + "/" + url.replace(/^\//, "");
-      targetUrl = "/" + url.replace(/^\//, "");
-    }
-    if (!targetUrl.includes("?portfolio") && portfolio) {
-      targetUrl = `${targetUrl}?portfolio=${portfolio}`;
-    }
-    navigate(targetUrl);
-  };
-
-  PortfolioManager.GetWorkspaceManager().onAppScopeChangedMethod = () => {
-    setModalUsecaseState(null);
-    DatasourceManager.Instance()
-      .init()
-      .then(() => {
-        const newMenu = PortfolioBasedMenuService.buildMenuFromModule();
-        // console.log("set menu after appScope change", newMenu);
-        setMenu(newMenu);
-      });
-  };
-
-  PortfolioManager.GetWorkspaceManager().activateModalMethod =
-    setModalUsecaseState;
-
-  PortfolioManager.GetWorkspaceManager().deactivateModalMethod = (
-    mus?: UsecaseState,
-  ) => {
-    if (mus) {
-      if (
-        modalUsecaseState &&
-        modalUsecaseState.usecaseInstanceUid == mus.usecaseInstanceUid
-      ) {
-        setModalUsecaseState(null);
-      }
-    }
-    setModalUsecaseState(null);
-  };
-
-  // PortfolioManager.GetWorkspaceManager().setActiveMenuItemMethod = (
-  //   activeMenuItemId: string
-  // ) => {
-  //   // console.log("setActiveMenuItemMethod called");
-  //   setShellMenuState((sm) => {
-  //     return { ...sm, activeItemId: activeMenuItemId };
-  //   });
-  // };
-
-  PortfolioManager.GetWorkspaceManager().trySetActiveMenuItemMethod = (
-    workspaceKey: string,
-  ) => {
-    if (!menu) return;
-    // if (containsItem(menu.items, shellMenuState.activeItemId)) return;
-    // console.log("trySetActiveMenuItemMethod", menu, shellMenuState);
-    if (!workspaceKey || workspaceKey == "") {
-      const shellMenuStates: ShellMenuState[] = loadShellMenuStates();
-      const defaultShellMenuState: ShellMenuState | undefined =
-        shellMenuStates.find((s) => s.id == "");
-      if (!defaultShellMenuState) {
-        return;
-      }
-      if (defaultShellMenuState.activeItemId == "") {
-        return;
-      }
-      defaultShellMenuState.activeItemId = "";
-      saveShellMenuState(defaultShellMenuState, true);
-      setR((r) => r + 1);
-      return;
-    }
-    const matchingCommands: CommandDescription[] =
-      PortfolioManager.GetModule().commands.filter(
-        (c) => c.targetWorkspaceKey == workspaceKey,
-      );
-    for (let matchingCommand of matchingCommands) {
-      if (containsItem(menu.items, matchingCommand.uniqueCommandKey)) {
-        const shellMenuStates: ShellMenuState[] = loadShellMenuStates();
-        const defaultShellMenuState: ShellMenuState | undefined =
-          shellMenuStates.find((s) => s.id == "");
-        if (!defaultShellMenuState) {
-          return;
-        }
-        defaultShellMenuState.activeItemId = matchingCommand.uniqueCommandKey;
-        saveShellMenuState(defaultShellMenuState, true);
-        // setShellMenuState((sm) => {
-        //   return { ...sm, activeItemId: matchingCommand.uniqueCommandKey };
-        // });
-        return;
-      }
-    }
-  };
-
-  PortfolioManager.GetWorkspaceManager().pushBreadcrumbItemMethod = (
-    id,
-    label,
-    command,
-  ) => {
-    const indexOfItem: number = appBreadcrumbItems.findIndex(
-      (bi) => bi.id == id,
-    );
-    console.log("pushBreadcrumbItemMethod", appBreadcrumbItems, indexOfItem);
-    if (indexOfItem >= 0) {
-      if (indexOfItem == appBreadcrumbItems.length - 1) return;
-      appBreadcrumbItems.splice(indexOfItem + 1);
-      setAppBreacdrumbItems([...appBreadcrumbItems]);
-      return;
-    }
-    if (appBreadcrumbItems.find((bi) => bi.id == id)) return;
-    // console.log("pushBreadcrumbItem", id);
-    appBreadcrumbItems.push({ id: id, label: label, onClicked: command });
-    setAppBreacdrumbItems([...appBreadcrumbItems]);
-  };
-
-  PortfolioManager.GetWorkspaceManager().forceBreadcrumbItemMethod = (id) => {
-    if (id == "" && appBreadcrumbItems.length > 0) setAppBreacdrumbItems([]);
-    const indexOfItem: number = appBreadcrumbItems.findIndex(
-      (bi) => bi.id == id,
-    );
-    if (indexOfItem < 0 || indexOfItem == appBreadcrumbItems.length - 1) return;
-    const newAppBreadcrumbItems = appBreadcrumbItems.splice(indexOfItem + 1);
-    setAppBreacdrumbItems([...newAppBreadcrumbItems]);
-  };
-
-  PortfolioManager.GetWorkspaceManager().activateBreadcrumbItemMethod = (
-    id,
-  ) => {
-    // console.log("activateBreadcrumbItemMethod", id);
-    if (id == "") {
-      setAppBreacdrumbItems([]);
-    }
-  };
-
-  if (!PortfolioManager.GetPortfolio()) {
-    return <div>Loading...</div>;
-  }
-
-  // if (!menu) {
-  //   return <div>Shell is loading...</div>;
-  // }
-
-  if (!DatasourceManager.isInitialized()) {
-    return <div>Shell is loading...</div>;
-  }
-
-  if (isAuthenticated !== TokenService.isUiAuthenticated()) {
-    const newIsAuthenticated = TokenService.isUiAuthenticated();
-    setIsAuthenticated(newIsAuthenticated);
-
-    const newMenu = PortfolioBasedMenuService.buildMenuFromModule();
-    // console.log("set menu because authentication change", newMenu);
-    TokenService.setRuntimeTagsFromTokenScopes();
-    setMenu(newMenu);
-  }
-
-  // console.debug("rendering app", menu);
+  // widgets must not start with the datastores of the previous sign-in state
+  const datastoresReady: boolean =
+    !reloadingDatastores && datastoresAuthState.current === uiAuthenticated;
+  const workspace = datastoresReady ? (
+    <Workspace></Workspace>
+  ) : (
+    <div className="p-4">Loading...</div>
+  );
 
   if (headless) {
     return (
       <div className="h-screen w-screen flex flex-col overflow-hidden font-custom antialiased bg-backgroundtwo dark:bg-backgroundtwodark text-textone dark:text-textonedark">
-        <Workspace></Workspace>
+        {workspace}
       </div>
     );
   }
 
-  console.log(
-    "application scope",
-    new WidgetHost().getApplicationScopeValues(),
-  );
-  console.log(
-    "token runtime tags",
-    PortfolioManager.GetPortfolio().intialRuntimeTags,
-  );
-  TokenService.getTokenAndContent("4e888413-243b-22a9-4407-6af84f43a12e").then(
-    (token) => {
-      console.log("token", token);
-    },
-  );
+  const currentPortfolio = PortfolioManager.GetPortfolio();
+  const logoUrl: string | undefined =
+    loadShellSettings().colorMode == ColorMode.Dark
+      ? currentPortfolio.logoUrlDark
+      : currentPortfolio.logoUrlLight;
+
   return (
     <ShellLayout
       title={
         <div className="flex items-center content-center">
           <img
-            src={
-              loadShellSettings().colorMode == ColorMode.Dark
-                ? PortfolioManager.GetPortfolio().logoUrlDark &&
-                  PortfolioManager.GetPortfolio().logoUrlDark != "" &&
-                  PortfolioManager.GetPortfolio().logoUrlDark!.includes(".png")
-                  ? PortfolioManager.GetPortfolio().logoUrlDark
-                  : "ushell-whitebg.png"
-                : PortfolioManager.GetPortfolio().logoUrlLight &&
-                    PortfolioManager.GetPortfolio().logoUrlLight != "" &&
-                    PortfolioManager.GetPortfolio().logoUrlLight!.includes(
-                      ".png",
-                    )
-                  ? PortfolioManager.GetPortfolio().logoUrlLight
-                  : "ushell-whitebg.png"
-            }
+            src={logoUrl && logoUrl.trim() !== "" ? logoUrl : DEFAULT_LOGO}
             style={{ height: "30px" }}
-            alt="ushell-whitebg.png"
+            alt={currentPortfolio.applicationTitle}
             onClick={() => {
               const homeWorkspaceKey: string =
-                PortfolioManager.GetPortfolio().landingWorkspaceName;
-              if (homeWorkspaceKey.startsWith("activate")) {
+                currentPortfolio.landingWorkspaceName;
+              if (homeWorkspaceKey?.startsWith("activate")) {
                 WidgetHost.fireEvent1(homeWorkspaceKey, {});
               } else {
                 PortfolioManager.GetWorkspaceManager().navigateSafe("/");
               }
-              setAppBreacdrumbItems([]);
+              setAppBreadcrumbItems([]);
             }}
             className="cursor-pointer"
           />
-          <p>{PortfolioManager.GetPortfolio().applicationTitle}</p>
+          <p>{currentPortfolio.applicationTitle}</p>
           <div>
             <AppBreadcrumb items={appBreadcrumbItems}></AppBreadcrumb>
           </div>
         </div>
       }
       shellMenu={menu || { items: [] }}
-      // shellMenuState={shellMenuState}
     >
-      <Workspace></Workspace>
+      {workspace}
       {modalUsecaseState && (
         <UsecaseModal
           usecaseState={modalUsecaseState}
@@ -455,40 +285,103 @@ const App = () => {
           }}
         ></UsecaseModal>
       )}
-      {/* <Outlet /> */}
     </ShellLayout>
   );
 };
 
-const router = createBrowserRouter(
-  [
-    {
-      path: "/",
-      //element: <ProtectedRoute redirectPath="/login" primaryUiTokenSourceUid="4E888413-243B-22A9-4407-6AF84F43A12E" />,
-      // element: <App></App>,
-      children: [
-        {
-          path: "",
-          element: <App></App>,
-        },
-        {
-          path: ":workspaceKey",
-          element: <App></App>,
-        },
-        {
-          path: ":workspaceKey/:usecaseId",
-          element: <App></App>,
-        },
-      ],
-    },
-    // {
-    //   path: "login",
-    //   element: <LogonPage></LogonPage>,
-    // },
-  ],
-  { basename: pickBasePath() },
-);
+/**
+ * Connects the (non-React) WorkspaceManager with the App state. The callbacks are stable and read
+ * the latest values through `latest`, so binding them again on every render is harmless; it is
+ * needed because a new WorkspaceManager is created whenever a portfolio is loaded.
+ */
+function bindWorkspaceManager(
+  wm: WorkspaceManager,
+  latest: React.MutableRefObject<LatestAppValues>,
+  state: {
+    setMenu: (m: ShellMenu) => void;
+    setModalUsecaseState: (s: UsecaseState | null) => void;
+    setAppBreadcrumbItems: React.Dispatch<
+      React.SetStateAction<AppBreadcrumbItem[]>
+    >;
+    rerenderMenu: () => void;
+  },
+) {
+  if ((wm as any).__boundToApp) return;
+  (wm as any).__boundToApp = true;
 
-const container: any = document.getElementById("root");
-const root = ReactDOMClient.createRoot(container);
-root.render(<RouterProvider router={router} />);
+  wm.navigateMethod = (url: string) => {
+    let targetUrl = url;
+    if (url === "//") {
+      targetUrl = "/";
+    } else if (!url.startsWith("/") && !url.startsWith("http")) {
+      targetUrl = "/" + url;
+    }
+    const portfolio = latest.current.portfolio;
+    if (portfolio && !targetUrl.includes("portfolio=")) {
+      targetUrl +=
+        (targetUrl.includes("?") ? "&" : "?") +
+        "portfolio=" +
+        encodeURIComponent(portfolio);
+    }
+    latest.current.navigate(targetUrl);
+  };
+
+  wm.onAppScopeChangedMethod = () => {
+    state.setModalUsecaseState(null);
+    DatasourceManager.Instance()
+      .init()
+      .then(() =>
+        state.setMenu(PortfolioBasedMenuService.buildMenuFromModule()),
+      )
+      .catch((err) =>
+        console.error(
+          "Reloading the datastores after a scope change failed",
+          err,
+        ),
+      );
+  };
+
+  wm.activateModalMethod = (s: UsecaseState) => state.setModalUsecaseState(s);
+  wm.deactivateModalMethod = () => state.setModalUsecaseState(null);
+
+  wm.trySetActiveMenuItemMethod = (workspaceKey: string) => {
+    const menu = latest.current.menu;
+    if (!menu) return;
+    const menuState = loadDefaultShellMenuState();
+    if (!menuState) return;
+
+    let activeItemId = "";
+    if (workspaceKey) {
+      const matchingCommand: CommandDescription | undefined =
+        PortfolioManager.GetModule().commands.find(
+          (c) =>
+            c.targetWorkspaceKey == workspaceKey &&
+            findMenuItem(menu.items, c.uniqueCommandKey) !== undefined,
+        );
+      if (!matchingCommand) return;
+      activeItemId = matchingCommand.uniqueCommandKey;
+    }
+    if (menuState.activeItemId === activeItemId) return;
+    menuState.activeItemId = activeItemId;
+    saveShellMenuState(menuState, true);
+    state.rerenderMenu();
+  };
+
+  wm.pushBreadcrumbItemMethod = (id, label, command) =>
+    state.setAppBreadcrumbItems((items) =>
+      pushBreadcrumbItem(items, { id, label, onClicked: command }),
+    );
+
+  wm.forceBreadcrumbItemMethod = (id) =>
+    state.setAppBreadcrumbItems((items) => forceBreadcrumbItem(items, id));
+
+  wm.activateBreadcrumbItemMethod = (id) => {
+    if (id == "") state.setAppBreadcrumbItems([]);
+  };
+}
+
+function loadDefaultShellMenuState(): ShellMenuState | undefined {
+  return loadShellMenuStates().find((s) => s.id == "");
+}
+
+export default App;

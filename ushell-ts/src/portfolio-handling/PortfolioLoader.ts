@@ -3,149 +3,100 @@ import {
   PortfolioDescription,
 } from "ushell-portfoliodescription";
 
+export interface LoadedPortfolio {
+  portfolio: PortfolioDescription;
+  module: ModuleDescription;
+}
+
+/** property set on usecases and services: folder of the module.json that declared them */
+export const MODULE_BASE_URL_PROPERTY = "moduleFinalPathWithoutFilename";
+
+const JSON_REQUEST: RequestInit = {
+  method: "GET",
+  headers: { Accept: "application/json" },
+};
+
 export class PortfolioLoader {
-  private static _DefaultPortfolioModule: ModuleDescription | null = null;
-  private static _DefaultPortfolio: PortfolioDescription | null = null;
-
   private static _PortfolioUrl: string | null = null;
-
-  private static GetDefaultPortfolio(portfolioLocation: string): Promise<{
-    portfolio: PortfolioDescription;
-    module: ModuleDescription;
-  }> {
-    if (PortfolioLoader._DefaultPortfolio) {
-      return new Promise<{
-        portfolio: PortfolioDescription;
-        module: ModuleDescription;
-      }>((resolve, reject) => {
-        resolve({
-          portfolio: PortfolioLoader._DefaultPortfolio!,
-          module: this._DefaultPortfolioModule!,
-        });
-      });
-    }
-    return PortfolioLoader.loadFromUrl(portfolioLocation, "default.portfolio");
-  }
 
   public static GetPortfolioUrl(): string | null {
     return this._PortfolioUrl;
   }
 
-  private static loadFromUrl(
-    portfolioLocation: string,
-    portfolioName: string,
-  ): Promise<{
-    portfolio: PortfolioDescription;
-    module: ModuleDescription;
-  }> {
-    this._PortfolioUrl = portfolioName;
-    const url1: string =
-      this.combineUrl(portfolioLocation, `${portfolioName}`) + ".json";
-
-    return fetch(url1, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-    })
-      .then(function (response) {
-        return response.json();
-      })
-      .then(function (portfolio) {
-        portfolio.moduleDescriptions = [];
-
-        // befülle das protfolio-Objekt mit den ModuleDescriptions
-        const result: ModuleDescription = new ModuleDescription();
-        const actualPortfolio: PortfolioDescription =
-          portfolio.portfolioDescriptionJson
-            ? JSON.parse(portfolio.portfolioDescriptionJson)
-            : portfolio;
-        return PortfolioLoader.fillModuleDescriptions(
-          actualPortfolio,
-          result,
-          0,
-          portfolioLocation,
-        ).then((md) => {
-          return {
-            portfolio: actualPortfolio,
-            module: md,
-          };
-        });
-      });
-  }
-
-  static loadModuleDescription(
+  /** Loads the portfolio ('default.portfolio' without name) and merges all its module descriptions. */
+  static async loadModuleDescription(
     portfolioLocation: string,
     portfolioName: string | null,
-  ): Promise<{ portfolio: PortfolioDescription; module: ModuleDescription }> {
-    if (!portfolioName) {
-      return PortfolioLoader.GetDefaultPortfolio(portfolioLocation);
-    }
-    return this.loadFromUrl(portfolioLocation, portfolioName);
+  ): Promise<LoadedPortfolio> {
+    const name = portfolioName || "default.portfolio";
+    this._PortfolioUrl = name;
+
+    const raw: any = await fetchJson(
+      this.combineUrl(portfolioLocation, name) + ".json",
+    );
+    const portfolio: PortfolioDescription = raw.portfolioDescriptionJson
+      ? JSON.parse(raw.portfolioDescriptionJson)
+      : raw;
+
+    const module = await PortfolioLoader.fillModuleDescriptions(
+      portfolio,
+      portfolioLocation,
+    );
+    return { portfolio, module };
   }
 
-  private static combineUrl(base: string, ex: string) {
-    if (base && base !== "") {
-      if (base.endsWith("/")) {
-        return base + ex;
-      }
-      return base + "/" + ex;
-    }
-    return ex;
-  }
-
-  static fillModuleDescriptions(
+  /**
+   * Loads all module descriptions of the portfolio (in parallel) and merges them in the declared
+   * order into one ModuleDescription.
+   */
+  static async fillModuleDescriptions(
     portfolio: PortfolioDescription,
-    result: ModuleDescription,
-    index: number,
     portfolioLocation: string,
   ): Promise<ModuleDescription> {
-    const urls = portfolio.moduleDescriptionUrls;
-    const finalPath: string = PortfolioLoader.isPathAbsolute(urls[index])
-      ? urls[index]
-      : this.getFullModuleUrl(portfolioLocation, urls[index]);
-    const moduleFinalPathWithoutFilename = finalPath.substring(
-      0,
-      finalPath.lastIndexOf("/"),
+    const urls: string[] = portfolio.moduleDescriptionUrls || [];
+    const finalPaths = urls.map((url) =>
+      PortfolioLoader.isPathAbsolute(url)
+        ? url
+        : this.getFullModuleUrl(portfolioLocation, url),
     );
-    return fetch(finalPath, {
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-    })
-      .then((response) => {
-        return response.json();
-      })
-      .then((md: ModuleDescription) => {
-        // füge die moduleDescription in das porfolio ein
-        console.debug("loading ModuleDescription", md);
-        md.commands?.forEach((c) => result.commands.push(c));
-        md.usecases?.forEach((c) => {
-          (c as any).moduleFinalPathWithoutFilename =
-            moduleFinalPathWithoutFilename;
-          result.usecases.push(c);
-        });
-        md.workspaces?.forEach((c) => result.workspaces.push(c));
-        md.datastores?.forEach((ds) => result.datastores.push(ds));
-        md.staticUsecaseAssignments?.forEach((c) =>
-          result.staticUsecaseAssignments.push(c),
-        );
-        // falls noch nicht fertig, rufe diese Funktion rekursiv mit dem nächsten Index auf,
-        // sonst returne portfolio
-        if (index < urls.length - 1) {
-          return PortfolioLoader.fillModuleDescriptions(
-            portfolio,
-            result,
-            index + 1,
-            portfolioLocation,
-          );
-        } else {
-          return result;
-        }
-      });
+    const moduleDescriptions: ModuleDescription[] = await Promise.all(
+      finalPaths.map((finalPath) => fetchJson(finalPath)),
+    );
+
+    const result: ModuleDescription = new ModuleDescription();
+    moduleDescriptions.forEach((md, i) =>
+      PortfolioLoader.mergeModuleDescription(
+        result,
+        md,
+        finalPaths[i].substring(0, finalPaths[i].lastIndexOf("/")),
+      ),
+    );
+    return result;
   }
+
+  /** Appends the parts of a module description; usecases and services remember their module folder. */
+  static mergeModuleDescription(
+    target: ModuleDescription,
+    md: ModuleDescription,
+    moduleBaseUrl: string,
+  ): void {
+    md.commands?.forEach((c) => target.commands.push(c));
+    md.usecases?.forEach((uc) => {
+      (uc as any)[MODULE_BASE_URL_PROPERTY] = moduleBaseUrl;
+      target.usecases.push(uc);
+    });
+    md.workspaces?.forEach((ws) => target.workspaces.push(ws));
+    md.datastores?.forEach((ds) => target.datastores.push(ds));
+    md.datasources?.forEach((ds) => target.datasources.push(ds));
+    md.services?.forEach((sd) => {
+      (sd as any)[MODULE_BASE_URL_PROPERTY] = moduleBaseUrl;
+      target.services.push(sd);
+    });
+    md.staticUsecaseAssignments?.forEach((sua) =>
+      target.staticUsecaseAssignments.push(sua),
+    );
+  }
+
   static getFullModuleUrl(
     portfolioLocation: string,
     moduleUrl: string,
@@ -160,4 +111,24 @@ export class PortfolioLoader {
   static isPathAbsolute(path: string): boolean {
     return path.indexOf("://") > 0 || path.indexOf("//") === 0;
   }
+
+  private static combineUrl(base: string, ex: string) {
+    if (base && base !== "") {
+      if (base.endsWith("/")) {
+        return base + ex;
+      }
+      return base + "/" + ex;
+    }
+    return ex;
+  }
+}
+
+async function fetchJson(url: string): Promise<any> {
+  const response = await fetch(url, JSON_REQUEST);
+  if (!response.ok) {
+    throw new Error(
+      `GET ${url} failed: ${response.status} ${response.statusText}`,
+    );
+  }
+  return response.json();
 }

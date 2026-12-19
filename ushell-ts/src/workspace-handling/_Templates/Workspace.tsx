@@ -1,102 +1,82 @@
-import React from "react";
-import { WorkspaceManager } from "../WorkspaceManager";
+import React, { useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { UsecaseState } from "ushell-modulebase";
+import { TabControl } from "ushell-common-components";
 import { TabItem } from "../TabItem";
-// import TabControl from "../_Organisms/TabControl";
 import { PortfolioManager } from "../../portfolio-handling/PortfolioManager";
 import { WidgetHost } from "../../portfolio-handling/WidgetHost";
-import { TabControl } from "ushell-common-components";
 import PortfolioView from "../../portfolio-handling/_Organisms/PortfolioView";
-import { WorkspaceDescription } from "ushell-portfoliodescription";
+import { PortfolioLoader } from "../../portfolio-handling/PortfolioLoader";
 import LogonPage from "../../authentication/Components/LogonPage";
 
-const Workspace: React.FC<{}> = ({}) => {
-  const { workspaceKey, usecaseId, usecaseKey } = useParams();
+/**
+ * Renders the active usecase(s) of the workspace addressed by the route
+ * (`/:workspaceKey/:usecaseId`); without a workspace the landing workspace of the portfolio.
+ */
+const Workspace: React.FC<{}> = () => {
+  const { workspaceKey, usecaseId } = useParams();
+  const workspaceManager = PortfolioManager.GetWorkspaceManager();
+
+  // highlight the menu entry of the shown workspace (after rendering, it updates the shell state)
+  useEffect(() => {
+    workspaceManager.trySetActiveMenuItem(workspaceKey || "");
+  }, [workspaceManager, workspaceKey]);
 
   if (!workspaceKey) {
     const homeWorkspaceKey: string =
       PortfolioManager.GetPortfolio().landingWorkspaceName;
-
-    const usecaseStates: UsecaseState[] =
-      PortfolioManager.GetWorkspaceManager().getUsecaseStates(homeWorkspaceKey);
-    const staticUsecaseStates: UsecaseState[] = usecaseStates.filter(
-      (ucs) => ucs.fixed,
-    );
-    let activeUsecaseState: UsecaseState;
+    const staticUsecaseStates: UsecaseState[] = workspaceManager
+      .getUsecaseStates(homeWorkspaceKey)
+      .filter((ucs) => ucs.fixed);
     if (staticUsecaseStates.length == 0) {
-      PortfolioManager.GetWorkspaceManager().trySetActiveMenuItem("");
       return <PortfolioView></PortfolioView>;
-      // return <div>no usecases</div>;
-    } else {
-      activeUsecaseState = staticUsecaseStates[0];
     }
-    console.log("Render Home Workspace");
-
-    return PortfolioManager.GetWorkspaceManager().renderUsecase(
-      activeUsecaseState,
-      { state: activeUsecaseState, widgetHost: new WidgetHost() },
-    );
-  }
-
-  if (workspaceKey) {
-    PortfolioManager.GetWorkspaceManager().trySetActiveMenuItem(workspaceKey);
-  }
-
-  if (workspaceKey && usecaseKey) {
-    PortfolioManager.GetWorkspaceManager().startUsecase(
-      workspaceKey,
-      usecaseKey,
-      {},
-    );
+    return workspaceManager.renderUsecase(staticUsecaseStates[0], {
+      state: staticUsecaseStates[0],
+      widgetHost: new WidgetHost(),
+    });
   }
 
   const usecaseStates: UsecaseState[] =
-    PortfolioManager.GetWorkspaceManager().getUsecaseStates(workspaceKey);
+    workspaceManager.getUsecaseStates(workspaceKey);
 
   let activeUsecaseState: UsecaseState | undefined = usecaseStates.find(
     (ucs) => ucs.usecaseInstanceUid == usecaseId,
-  ); //TODO_KRN how to determine which usecase is active? => save in wsm
-
-  // TODO Idee: usecaseKey-singletonActionKey (oder instanceUid) als key im localstorage für einzelne usecaseStates
-
+  );
   if (!activeUsecaseState) {
-    const staticUsecaseStates: UsecaseState[] = usecaseStates.filter(
-      (ucs) => ucs.fixed,
-    );
-    if (staticUsecaseStates.length == 0) {
-      if (workspaceKey == "login") {
-        return <LogonPage tokenSourceUid={""} portfolio={null}></LogonPage>;
-      }
-      return <div>Empty Workspace</div>;
-    } else {
-      activeUsecaseState = staticUsecaseStates[0];
+    activeUsecaseState = usecaseStates.find((ucs) => ucs.fixed);
+  }
+  if (!activeUsecaseState) {
+    if (workspaceKey == "login") {
+      return (
+        <LogonPage
+          tokenSourceUid={""}
+          portfolio={PortfolioLoader.GetPortfolioUrl()}
+        ></LogonPage>
+      );
     }
+    return <div className="p-4">Empty Workspace</div>;
   }
+
   if (usecaseStates.length == 1) {
-    return PortfolioManager.GetWorkspaceManager().renderUsecase(
-      activeUsecaseState,
-      { state: activeUsecaseState, widgetHost: new WidgetHost() },
-    );
+    return workspaceManager.renderUsecase(activeUsecaseState, {
+      state: activeUsecaseState,
+      widgetHost: new WidgetHost(),
+    });
   }
-  const tabItems: TabItem[] =
-    PortfolioManager.GetWorkspaceManager().getTabItems(usecaseStates);
+
+  const tabItems: TabItem[] = workspaceManager.getTabItems(usecaseStates);
   const activeIndex: number = tabItems.findIndex(
     (ti) => ti.id == activeUsecaseState!.usecaseInstanceUid,
   );
 
   return (
     <div className="w-full h-full flex">
-      {/* Workspace: {workspaceKey}, UseCase: {activeUsecaseState.title} */}
       <TabControl
         tabItems={tabItems}
         initialActiveTabIndex={activeIndex}
-        onTabClose={(ti: TabItem) =>
-          PortfolioManager.GetWorkspaceManager().terminateUsecase(ti.tag)
-        }
-        onTabChange={(ti: TabItem) =>
-          PortfolioManager.GetWorkspaceManager().enterUsecase(ti.tag)
-        }
+        onTabClose={(ti: TabItem) => workspaceManager.terminateUsecase(ti.tag)}
+        onTabChange={(ti: TabItem) => workspaceManager.enterUsecase(ti.tag)}
       ></TabControl>
     </div>
   );

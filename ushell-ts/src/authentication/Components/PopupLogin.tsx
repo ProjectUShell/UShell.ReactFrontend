@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { TokenService } from "../TokenService";
 import { AuthTokenConfig } from "ushell-portfoliodescription";
-import { PortfolioManager } from "../../portfolio-handling/PortfolioManager";
 import { useNavigate } from "react-router-dom";
+import { TokenService } from "../TokenService";
 
 const PopupLogin: React.FC<{
   tokenConfig: AuthTokenConfig;
@@ -10,61 +9,45 @@ const PopupLogin: React.FC<{
   redirectUri: string;
   portfolio: string | null;
 }> = ({ tokenSourceUid, redirectUri, tokenConfig, portfolio }) => {
+  const navigate = useNavigate();
+  const [done, setDone] = useState(false);
   const oauthUrl: string | null = TokenService.buildOAuthUrl(
     tokenConfig,
     redirectUri,
     tokenSourceUid,
     portfolio,
-    true
+    true,
   );
+
+  // open the popup once and wait until the shell inside it has stored the token
+  useEffect(() => {
+    if (!oauthUrl) return;
+    const popup = window.open(
+      oauthUrl,
+      "popup",
+      "popup=true,height=320,scrollbars=1",
+    );
+    popup?.resizeTo(window.innerWidth - 20, window.innerHeight - 20);
+    popup?.moveTo(window.screenX + 20, window.screenY + 20);
+
+    const interval = setInterval(() => {
+      if (TokenService.getToken(tokenSourceUid)) {
+        clearInterval(interval);
+        setDone(true);
+      }
+    }, 500);
+    return () => clearInterval(interval);
+  }, [oauthUrl, tokenSourceUid]);
+
+  useEffect(() => {
+    if (!done) return;
+    navigate(portfolio ? "/?portfolio=" + encodeURIComponent(portfolio) : "/");
+  }, [done, portfolio, navigate]);
 
   if (!oauthUrl) {
-    return <div>nope</div>;
+    return <div>No authentication endpoint configured.</div>;
   }
-
-  const navigate = useNavigate();
-  const [checkInterval, setCheckInterval] = useState<any>(null);
-  const [done, setDone] = useState(false);
-
-  useEffect(() => {
-    setCheckInterval(
-      setInterval(() => {
-        if (TokenService.isAuthenticated(tokenSourceUid)) {
-          setDone(true);
-        }
-      }, 1000)
-    );
-  }, []);
-
-  useEffect(() => {
-    if (done) {
-      console.debug("clearing interval");
-      clearInterval(checkInterval);
-      if (portfolio) {
-        navigate("/?portfolio=" + portfolio);
-      } else {
-        navigate("/");
-      }
-    }
-  }, [done]);
-
-  if (done) {
-    return <div>redirecting...</div>;
-  }
-  const popup = window.open(
-    oauthUrl!,
-    "popup",
-    "popup=true,height=320,scrollbars=1"
-  );
-
-  const desiredX: number = window.screenX;
-  const desiredY: number = window.screenY;
-  const desiredWidth: number = window.innerWidth - 20;
-  const desiredHeight: number = window.innerHeight - 20;
-  popup?.resizeTo(desiredWidth, desiredHeight);
-  popup?.moveTo(desiredX + 20, desiredY + 20);
-
-  return <div>Logging in...</div>;
+  return <div>{done ? "redirecting..." : "Logging in..."}</div>;
 };
 
 export default PopupLogin;

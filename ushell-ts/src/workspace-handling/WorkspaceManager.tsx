@@ -11,9 +11,11 @@ import {
 import { WidgetHost } from "../portfolio-handling/WidgetHost";
 import { ArgumentMapper } from "../portfolio-handling/ArgumentMapper";
 import { PortfolioManager } from "../portfolio-handling/PortfolioManager";
-import { Guifad, GuifadFuse } from "ushell-common-components";
-import GuifadModule from "ushell-common-components/dist/cjs/components/guifad/_Templates/GuifadModule";
-import EntitySelection from "ushell-common-components/dist/cjs/_Organisms/EntitySelection";
+import {
+  EntitySelection,
+  GuifadFuse,
+  GuifadModule,
+} from "ushell-common-components";
 import { RemoteWidgetDescription } from "../federation/RemoteWidgetDescription";
 import FederatedComponentProxy from "../federation/_Molecules/FederatedComponentProxy";
 import PortfolioSelector from "../portfolio-handling/_Organisms/PortfolioSelector";
@@ -22,15 +24,10 @@ import LogonPage from "../authentication/Components/LogonPage";
 import { PortfolioLoader } from "../portfolio-handling/PortfolioLoader";
 import { Demo } from "../demo/Demo";
 import { DatasourceManager } from "../datasource-handling/DatasourceManager";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { EntitySchema } from "fusefx-modeldescription";
 import DebugWidget from "../demo/DebugWidget";
 import UsecaseWrapper from "./_Templates/UsecaseWrapper";
-import { loadShellMenuState } from "../shell-layout/ShellMenuState";
 const queryClient = new QueryClient();
 
 export class WorkspaceManager {
@@ -45,7 +42,7 @@ export class WorkspaceManager {
         (uc) => uc.usecaseKey == usecaseKey,
       );
     if (!usecase) {
-      console.error(`No Usecase with usecaseKey `);
+      console.error(`No usecase with usecaseKey '${usecaseKey}'`);
       return false;
     }
     const currentUsecaseStates: UsecaseState[] =
@@ -111,8 +108,6 @@ export class WorkspaceManager {
       return;
     }
 
-    console.log("switching scope current entry", appscopeEntry);
-    console.log("switching scope to", targetValue);
     PortfolioManager.GetInstance().SetAppScope([
       { key: scopeKey, value: targetValue },
     ]);
@@ -129,8 +124,7 @@ export class WorkspaceManager {
     undefined;
 
   deactivateModalMethod:
-    | ((modalUsecaseState?: UsecaseState) => void)
-    | undefined = undefined;
+    ((modalUsecaseState?: UsecaseState) => void) | undefined = undefined;
 
   activateWorkspace(workspaceKey: string): void {
     this.navigateSafe(workspaceKey);
@@ -153,8 +147,8 @@ export class WorkspaceManager {
   }
 
   pushBreadcrumbItemMethod:
-    | ((id: string, label: string, command: () => void) => void)
-    | undefined = undefined;
+    ((id: string, label: string, command: () => void) => void) | undefined =
+    undefined;
   pushBreadcrumbItem(id: string, label: string, command: () => void) {
     this.pushBreadcrumbItemMethod &&
       this.pushBreadcrumbItemMethod(id, label, command);
@@ -365,7 +359,12 @@ export class WorkspaceManager {
       usecaseStatesFromUnsavedStaticUsecaseAssignments.concat(
         usecaseStatesFromLocalStorage,
       );
-    this.saveWorkspaceState(workspaceKey, usecaseStates);
+    // persist only when static usecases were added (this is called while rendering)
+    if (usecaseStatesFromUnsavedStaticUsecaseAssignments.length > 0) {
+      this.saveWorkspaceState(workspaceKey, usecaseStates);
+    } else {
+      this._UsecaseStatesByWorkspaceId[workspaceKey] = usecaseStates;
+    }
     return usecaseStates;
   }
 
@@ -373,11 +372,16 @@ export class WorkspaceManager {
     const usecaseStatesFromLocalStorageJson: string | null =
       localStorage.getItem(this.getLocaleStorageKey(workspaceKey));
 
-    const usecaseStatesFromLocalStorage: UsecaseState[] =
-      usecaseStatesFromLocalStorageJson
-        ? JSON.parse(usecaseStatesFromLocalStorageJson)
-        : [];
-    return usecaseStatesFromLocalStorage;
+    if (!usecaseStatesFromLocalStorageJson) return [];
+    try {
+      const parsed = JSON.parse(usecaseStatesFromLocalStorageJson);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      console.warn(
+        `Ignoring invalid stored usecase states of '${workspaceKey}'`,
+      );
+      return [];
+    }
   }
 
   getDynamicUsecaseStates(): UsecaseState[] {
@@ -386,13 +390,8 @@ export class WorkspaceManager {
 
     const usecaseStates: UsecaseState[] = [];
     for (const workspace of workspaces) {
-      const usecaseStatesFromLocalStorageJson: string | null =
-        localStorage.getItem(this.getLocaleStorageKey(workspace.workspaceKey));
-
       const usecaseStatesFromLocalStorage: UsecaseState[] =
-        usecaseStatesFromLocalStorageJson
-          ? JSON.parse(usecaseStatesFromLocalStorageJson)
-          : [];
+        this.getStoredUsecaseStates(workspace.workspaceKey);
       for (const ucs of usecaseStatesFromLocalStorage.filter((u) => !u.fixed)) {
         usecaseStates.push(ucs);
       }
@@ -428,15 +427,12 @@ export class WorkspaceManager {
         return;
       }
       case "start-usecase": {
-        // console.log("start-usecase c.initUnitOfWork", c.initUnitOfWork);
-        // console.log("start-usecase input", input);
         const uowData: any = ArgumentMapper.resolveDynamicMapping(
           c.initUnitOfWork,
           sourceUseCaseUow,
           false,
           input,
         );
-        // console.log("start-usecase uowData", uowData);
 
         const navigated: boolean =
           PortfolioManager.GetWorkspaceManager().startUsecase(
@@ -452,12 +448,10 @@ export class WorkspaceManager {
         return;
       }
       case "navigate": {
-        console.warn("navigating");
         this.navigateSafe("//");
         return;
       }
       case "switch-scope": {
-        console.warn("switching scope", sourceUseCaseUow);
         if (!c.targetScopeKey || !c.targetScopeValue) {
           console.error("missing targetScope");
           return;
@@ -480,7 +474,10 @@ export class WorkspaceManager {
         return;
       }
     }
-    throw "invalid command type";
+    // called from click handlers: report instead of throwing into React
+    console.error(
+      `Command '${c.uniqueCommandKey}' has an unknown commandType '${c.commandType}'`,
+    );
   }
 
   enterUsecase(usecaseState: UsecaseState): boolean {
@@ -495,7 +492,7 @@ export class WorkspaceManager {
       return false;
     }
     this.navigateSafe(
-      `${usecaseState.parentWorkspaceKey}\\${usecaseState.usecaseInstanceUid}`,
+      `${usecaseState.parentWorkspaceKey}/${usecaseState.usecaseInstanceUid}`,
     );
     return true;
   }
@@ -532,8 +529,11 @@ export class WorkspaceManager {
     const indexOfUsecaseState: number = usecaseStates.findIndex(
       (ucs) => ucs.usecaseInstanceUid == usecaseState.usecaseInstanceUid,
     );
-    usecaseStates.splice(indexOfUsecaseState, 1);
-    this.saveWorkspaceState(usecaseState.parentWorkspaceKey, usecaseStates);
+    // an unknown instance must not remove another one (splice(-1) removes the last element)
+    if (indexOfUsecaseState >= 0) {
+      usecaseStates.splice(indexOfUsecaseState, 1);
+      this.saveWorkspaceState(usecaseState.parentWorkspaceKey, usecaseStates);
+    }
 
     if (navigateToParentWorkspace)
       this.navigateSafe(usecaseState.parentWorkspaceKey);
@@ -641,7 +641,6 @@ export class WorkspaceManager {
     if (widgetClass == "guifadFuse") {
       const uow: any = input.state.unitOfWork;
       const fuseUrl: string = uow.fuseUrl;
-      // console.log("uow.rootEntityName", uow);
       return (
         <GuifadFuse
           fuseUrl={uow.fuseUrl}
@@ -651,13 +650,16 @@ export class WorkspaceManager {
       );
     }
     if (widgetClass == "scopeSelection") {
+      const scopeDataSource = DatasourceManager.Instance().tryGetDataSource(
+        uow.entityName,
+      );
+      if (!scopeDataSource) {
+        return <div className="p-4">No data source for '{uow.entityName}'</div>;
+      }
       return (
         <EntitySelection
-          dataSource={
-            DatasourceManager.Instance().tryGetDataSource(uow.entityName)!
-          }
+          dataSource={scopeDataSource}
           onRecordSelected={(sr) => {
-            console.log("selecting scope", sr);
             if (!sr) {
               this.terminateUsecase(input.state, false);
               return;
@@ -707,17 +709,10 @@ export class WorkspaceManager {
     // Only modify if url is not absolute (does not start with http:// or https://)
     const url = remoteWidgetDesc.url;
     if (!new RegExp("^(?:[a-z+]+:)?//", "i").test(url)) {
-      console.log("Resolving remote widget url", url);
-      // If url starts with '/', treat as relative and modify
-      const base = (usecaseDesc as any).moduleFinalPathWithoutFilename;
-      console.log(
-        "Base path for module",
-        base,
-        "user input.state.usecaseKey",
-        input.state.usecaseKey,
-        "is",
-        base,
-      );
+      // relative urls are relative to the folder of the module.json that declared the usecase
+      const base: string | undefined = (usecaseDesc as any)
+        .moduleFinalPathWithoutFilename;
+      if (!base) return;
       const baseEndsWithSlash = base.endsWith("/");
       const urlStartsWithSlash = url.startsWith("/");
       if (baseEndsWithSlash && urlStartsWithSlash) {
@@ -728,7 +723,6 @@ export class WorkspaceManager {
         remoteWidgetDesc.url = base + url;
       }
     }
-    console.log("Resolved remote widget url", remoteWidgetDesc.url);
   }
 
   parseWidgetClass(
@@ -741,11 +735,12 @@ export class WorkspaceManager {
         result.inputData = input;
         return result;
       }
-    } catch (error) {
-      console.error("error parsing widget class", error);
+    } catch {
+      console.error(
+        `Unknown widget class (neither built-in nor a remote widget description): ${widgetClass}`,
+      );
       return null;
     }
-    console.error("Invalid widget class", widgetClass);
     return null;
   }
 

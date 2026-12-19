@@ -1,19 +1,59 @@
 import { IDataSource, IWidgetHost, UsecaseState } from "ushell-modulebase";
 import { SchemaRoot } from "fusefx-modeldescription";
+import {
+  CommandDescription,
+  ServiceDescription,
+} from "ushell-portfoliodescription";
+import { createServiceProxy } from "ushell-common-components";
 import { PortfolioManager } from "./PortfolioManager";
-import { CommandDescription } from "ushell-portfoliodescription";
+import { MODULE_BASE_URL_PROPERTY, PortfolioLoader } from "./PortfolioLoader";
 import { TokenService } from "../authentication/TokenService";
 import { DatasourceManager } from "../datasource-handling/DatasourceManager";
-import { WorkspaceManager } from "../workspace-handling/WorkspaceManager";
-import { createServiceProxy } from "ushell-common-components";
 
+type EventSubscriber = (args: object) => void;
+
+// subscribers of widget events, by event name (shared by all WidgetHost instances)
+const eventSubscribers = new Map<string, Set<EventSubscriber>>();
+
+/** Combines a module folder url and a (relative) url of that module. */
+export function resolveModuleUrl(
+  moduleBaseUrl: string | undefined,
+  url: string,
+): string {
+  if (!moduleBaseUrl || PortfolioLoader.isPathAbsolute(url)) return url;
+  return moduleBaseUrl.replace(/\/+$/, "") + "/" + url.replace(/^\/+/, "");
+}
+
+/** The shell side of the widget contract (ushell-modulebase IWidgetHost). */
 export class WidgetHost implements IWidgetHost {
-  getServiceByName<TService>(
+  /**
+   * A proxy for a service declared in a module description:
+   * `services: [{ serviceName, providerClass: 'proxy', providerArguments: { url, tokenSourceUid } }]`.
+   * Relative urls are relative to the folder of that module.json.
+   */
+  getServiceByName<TService extends object>(
     serviceName: string,
     tokenSourceUid?: string,
   ): TService {
-    throw new Error("Method not implemented.");
+    const service: ServiceDescription | undefined =
+      PortfolioManager.GetModule().services?.find(
+        (s) => s.serviceName?.toLowerCase() == serviceName.toLowerCase(),
+      );
+    if (!service) {
+      throw new Error(`No service '${serviceName}' is declared by the modules`);
+    }
+    const url: string | undefined = service.providerArguments?.url;
+    if (!url) {
+      throw new Error(
+        `Service '${serviceName}' declares no providerArguments.url`,
+      );
+    }
+    return this.createServiceProxy<TService>(
+      resolveModuleUrl((service as any)[MODULE_BASE_URL_PROPERTY], url),
+      tokenSourceUid || service.providerArguments?.tokenSourceUid,
+    );
   }
+
   createServiceProxy<TService extends object>(
     serviceUrl: string,
     tokenSourceUid?: string,
@@ -32,39 +72,46 @@ export class WidgetHost implements IWidgetHost {
       },
     );
   }
+
   tryGetModuleBaseUrl(usecaseKey: string): string | null {
     const usecase = PortfolioManager.GetModule()?.usecases?.find(
       (u) => u.usecaseKey === usecaseKey,
     );
     if (!usecase) return null;
-    return (usecase as any).moduleFinalPathWithoutFilename;
+    return (usecase as any)[MODULE_BASE_URL_PROPERTY] ?? null;
   }
+
   tryGetDataSource(entityName: string, storeName?: string): IDataSource | null {
-    return this.getDataSourceForEntity(entityName, storeName);
+    return DatasourceManager.Instance().tryGetDataSource(entityName, storeName);
   }
+
   getApplicationScope() {
     return PortfolioManager.GetPortfolio().applicationScope;
   }
+
   switchScope(scopeKey: string, targetValue: any) {
     PortfolioManager.GetWorkspaceManager().switchScope(scopeKey, targetValue);
   }
+
   getApplicationScopeValues(): {
     [dimension: string]: any;
   } {
-    const appScope = PortfolioManager.GetPortfolio().applicationScope;
-    console.log("appScope", appScope);
-    if (!appScope) return {};
     const result: any = {};
-
-    for (const appScopeEntry of appScope) {
+    for (const appScopeEntry of PortfolioManager.GetPortfolio()
+      .applicationScope || []) {
       result[appScopeEntry.name] = appScopeEntry.initialValue;
     }
-    console.log("appScope result", result);
     return result;
   }
 
-  getDataSource(dataSourceUid: string): Promise<IDataSource> {
-    throw new Error("Method not implemented.");
+  /** a datasource declared in a module description (`datasources`), addressed by its uid */
+  async getDataSource(dataSourceUid: string): Promise<IDataSource> {
+    const result =
+      await DatasourceManager.Instance().tryGetDataSourceByUid(dataSourceUid);
+    if (!result) {
+      throw new Error(`No datasource with uid '${dataSourceUid}'`);
+    }
+    return result;
   }
 
   getDataSourceForEntity(
@@ -75,7 +122,7 @@ export class WidgetHost implements IWidgetHost {
       entityName,
       storeName,
     );
-    if (!result) throw `No DataSource for entityName ${entityName}`;
+    if (!result) throw new Error(`No DataSource for entityName ${entityName}`);
     return result;
   }
 
@@ -87,8 +134,20 @@ export class WidgetHost implements IWidgetHost {
     PortfolioManager.GetWorkspaceManager().updateUsecaseState(changedState);
   }
 
-  subscribeEvent(name: string, subscriber: (args: object) => void): void {
-    throw new Error("Method not implemented.");
+  /**
+   * Subscribes to events fired by widgets (fireEvent). Returns a function that removes the
+   * subscription - call it when the widget unmounts.
+   */
+  subscribeEvent(name: string, subscriber: EventSubscriber): () => void {
+    let subscribers = eventSubscribers.get(name);
+    if (!subscribers) {
+      subscribers = new Set();
+      eventSubscribers.set(name, subscribers);
+    }
+    subscribers.add(subscriber);
+    return () => {
+      eventSubscribers.get(name)?.delete(subscriber);
+    };
   }
 
   pushBreadcrumbItem(id: string, label: string, command: () => void) {
@@ -104,27 +163,32 @@ export class WidgetHost implements IWidgetHost {
   }
 
   static fireEvent1(name: string, args: object): void {
-    const command: CommandDescription | undefined =
-      PortfolioManager.GetModule().commands.find(
-        (c) => c.uniqueCommandKey == name,
-      );
-    if (!command) {
-      console.error("No command with given name", name);
-      return;
-    }
-    PortfolioManager.GetWorkspaceManager().executeCommand(command, args, {});
+    new WidgetHost().fireEvent(name, args);
   }
 
+  /**
+   * Notifies the subscribers of the event and executes the command with the same key
+   * (`uniqueCommandKey`), if there is one.
+   */
   fireEvent(name: string, args: object): void {
+    const subscribers = eventSubscribers.get(name);
+    subscribers?.forEach((subscriber) => {
+      try {
+        subscriber(args);
+      } catch (err) {
+        console.error(`Subscriber of event '${name}' failed`, err);
+      }
+    });
+
     const command: CommandDescription | undefined =
       PortfolioManager.GetModule().commands.find(
         (c) => c.uniqueCommandKey == name,
       );
-    if (!command) {
-      console.error("No command with given name", name);
-      return;
+    if (command) {
+      PortfolioManager.GetWorkspaceManager().executeCommand(command, args, {});
+    } else if (!subscribers || subscribers.size == 0) {
+      console.error(`Event '${name}': no command and no subscriber`);
     }
-    PortfolioManager.GetWorkspaceManager().executeCommand(command, args, {});
   }
 
   getAccessToken(
@@ -133,7 +197,8 @@ export class WidgetHost implements IWidgetHost {
     return TokenService.getTokenAndContent(tokenSourceUid);
   }
 
+  /** widgets render their own navigation panel on the left (no portfolio setting for it yet) */
   get allignWidgetNavPanelLeft(): boolean {
-    throw new Error("Method not implemented.");
+    return true;
   }
 }

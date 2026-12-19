@@ -39,14 +39,15 @@ export class TokenService {
     const popup = window.open(oauthUrl, "popup", "popup=true");
     const checkPopup = setInterval(() => {
       if (TokenService.isAuthenticated(tokenSourceUid)) {
+        clearInterval(checkPopup);
         popup?.close();
         onClose();
-      }
-      if (!popup || !popup.closed) {
         return;
       }
+      if (!popup || popup.closed) {
+        clearInterval(checkPopup);
+      }
     }, 1000);
-    clearInterval(checkPopup);
   }
 
   static buildOAuthUrl(
@@ -66,12 +67,12 @@ export class TokenService {
       portfolio,
       popup,
     );
-    let result: string = tokenConfig.authEndpointUrl + "?";
+    const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
-      result += `${key}=${value}&`;
+      if (value !== undefined && value !== null) query.set(key, String(value));
     }
-    // result = result.slice(result.length - 1, result.length);
-    return result;
+    const separator = tokenConfig.authEndpointUrl.includes("?") ? "&" : "?";
+    return tokenConfig.authEndpointUrl + separator + query.toString();
   }
   public static applicationStateScopeDiscriminator: string =
     document.baseURI.substring(document.baseURI.indexOf("://") + 3);
@@ -84,29 +85,24 @@ export class TokenService {
     return true;
   }
 
+  /** the stored token of the source - null if there is none or it has expired (it is deleted then) */
   public static getToken(tokenSourceUid: string): string | null {
-    const result = localStorage.getItem(
+    const token = localStorage.getItem(
       TokenService.generateLocalStorageKey(tokenSourceUid),
     );
-    TokenService.checkTokenExpired(tokenSourceUid, result);
-    return result;
-    return localStorage.getItem(
-      TokenService.generateLocalStorageKey(tokenSourceUid),
-    );
+    if (token && TokenService.isTokenExpired(token)) {
+      // TODO refresh token? For now an expired token is simply dropped
+      console.warn(`Token of source ${tokenSourceUid} has expired.`);
+      TokenService.deleteToken(tokenSourceUid);
+      return null;
+    }
+    return token;
   }
-  static async checkTokenExpired(tokenSourceUid: string, token: string | null) {
-    if (!token) {
-      return;
-    }
+
+  /** true if the token is a JWT whose 'exp' lies in the past (tokens without 'exp' never expire here) */
+  static isTokenExpired(token: string): boolean {
     const payload = TokenService.tryGetJwtPayload(token);
-    if (payload && payload.exp) {
-      if (TokenService.isExpired(payload.exp)) {
-        console.warn("Token is expired!");
-        // TODO refresh token?
-        // For now, just delete it
-        TokenService.deleteToken(tokenSourceUid);
-      }
-    }
+    return !!(payload && payload.exp && TokenService.isExpired(payload.exp));
   }
 
   public static getTokenAndContent(
@@ -150,15 +146,18 @@ export class TokenService {
 
   public static tryGetJwtPayload(token: string): any {
     try {
-      if (token.indexOf(".") < 0) {
+      const parts = token.split(".");
+      if (parts.length < 2) {
         return null;
       }
-
-      let decodedJson = atob(token.split(".")[1]);
-      if (!decodedJson || !decodedJson.startsWith("{")) {
+      // JWTs are base64url encoded (without padding) and the payload is UTF-8
+      let base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      while (base64.length % 4 != 0) base64 += "=";
+      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+      const decodedJson = new TextDecoder().decode(bytes);
+      if (!decodedJson.startsWith("{")) {
         return null;
       }
-
       return JSON.parse(decodedJson);
     } catch {
       return null;
@@ -193,15 +192,15 @@ export class TokenService {
       try {
         decodedState = atob(result.stateFromUrlQuery);
       } catch (error) {}
-      console.debug(
-        "Reiceived State via Url (seems to come from OAuth redirect): ",
-        { decoded: decodedState, raw: result.stateFromUrlQuery },
-      );
       try {
         receivedOAuthState = JSON.parse(result.stateFromUrlQuery);
       } catch {}
-      if (!receivedOAuthState.tokenSourceUid) {
-        receivedOAuthState = JSON.parse(decodedState);
+      if (!receivedOAuthState?.tokenSourceUid) {
+        try {
+          receivedOAuthState = JSON.parse(decodedState) ?? {};
+        } catch {
+          receivedOAuthState = {};
+        }
       }
     }
     return {
@@ -220,12 +219,6 @@ export class TokenService {
       m;
     while ((m = regex.exec(fragmentString))) {
       params[decodeURIComponent(m[1])] = decodeURIComponent(m[2]);
-    }
-    if (Object.keys(params).length > 0) {
-      localStorage.setItem("oauth2-test-params", JSON.stringify(params));
-      if (params["state"] && params["state"] == "try_sample_request") {
-        // trySampleRequest();
-      }
     }
     return {
       codeFromUrlQuery: null,
@@ -307,7 +300,7 @@ export class TokenService {
         isTokenValid = false;
         error = "Token " + tokenSourceUid + " is not available!";
 
-        console.warn(error);
+        console.debug(error);
 
         return isTokenValid;
       }
@@ -348,44 +341,40 @@ export class TokenService {
     if (authTokenInfo.codeFromUrlQuery || authTokenInfo.tokenFromUrlQuery) {
       result.noParams = false;
 
-      console.debug(
-        "Code: ",
-        authTokenInfo.codeFromUrlQuery,
-        " State: ",
-        authTokenInfo.stateFromUrlQuery,
-        " Token: ",
-        authTokenInfo.tokenFromUrlQuery,
-      );
-
-      var token = authTokenInfo.tokenFromUrlQuery;
-
-      let tokenSourceUid: string =
-        authTokenInfo.stateFromUrlQuery.tokenSourceUid;
-      if (!token) {
+      let token = authTokenInfo.tokenFromUrlQuery;
+      const tokenSourceUid: string | undefined =
+        authTokenInfo.stateFromUrlQuery?.tokenSourceUid;
+      if (!token && tokenSourceUid) {
         token = await this.getTokenFromCode(
           authTokenInfo.codeFromUrlQuery,
           tokenSourceUid,
         );
       }
-      result.wasPopup = authTokenInfo.stateFromUrlQuery.popup;
-      if (token) {
+      result.wasPopup = !!authTokenInfo.stateFromUrlQuery?.popup;
+      if (token && tokenSourceUid) {
         result.success = true;
-        console.debug(
-          "importing token '" + token + "' for source " + tokenSourceUid,
-        );
-
+        console.debug(`imported a token for source ${tokenSourceUid}`);
         TokenService.setToken(tokenSourceUid, token);
       } else {
         result.success = false;
-        console.error("could not get token from OAuth response", {
-          tokenInfo: authTokenInfo,
-          searchParams: searchParams,
-        });
+        // never log the response itself: it contains the code / token
+        console.error(
+          `could not get a token from the OAuth response (token source: ${tokenSourceUid ?? "missing in state"})`,
+        );
       }
 
+      // the token must not stay in the address bar (history, bookmarks, referrer)
       searchParams.delete("state");
       searchParams.delete("code");
       searchParams.delete("token");
+      searchParams.delete("access_token");
+      if (window.location.hash.includes("access_token")) {
+        window.history.replaceState(
+          window.history.state,
+          "",
+          window.location.pathname + window.location.search,
+        );
+      }
 
       setSearchParams(searchParams);
       return result;
@@ -394,15 +383,29 @@ export class TokenService {
     result.noParams = true;
     return result;
   }
+  // the runtime tags declared by the portfolio itself (before any were derived from token scopes)
+  private static _DeclaredRuntimeTags = new WeakMap<object, string[]>();
+
+  /**
+   * Recomputes the runtime tags: the ones declared by the portfolio plus the ones derived from the
+   * scopes of the current primary UI tokens (so signing out removes them again).
+   */
   static setRuntimeTagsFromTokenScopes() {
-    PortfolioManager.GetPortfolio().authenticatedAccess?.primaryUiTokenSources?.forEach(
-      (ts) => {
-        const token = TokenService.getToken(ts);
-        if (token) {
-          TokenService.setRuntimeTagsFromTokenScopesForToken(token);
-        }
-      },
-    );
+    const portfolio = PortfolioManager.GetPortfolio();
+    if (!TokenService._DeclaredRuntimeTags.has(portfolio)) {
+      TokenService._DeclaredRuntimeTags.set(portfolio, [
+        ...(portfolio.intialRuntimeTags || []),
+      ]);
+    }
+    portfolio.intialRuntimeTags = [
+      ...TokenService._DeclaredRuntimeTags.get(portfolio)!,
+    ];
+    portfolio.authenticatedAccess?.primaryUiTokenSources?.forEach((ts) => {
+      const token = TokenService.getToken(ts);
+      if (token) {
+        TokenService.setRuntimeTagsFromTokenScopesForToken(token);
+      }
+    });
   }
 
   static setRuntimeTagsFromTokenScopesForToken(token: string) {
@@ -412,18 +415,14 @@ export class TokenService {
       PortfolioManager.GetPortfolio().authenticatedAccess
         ?.runtimeTagsFromTokenScope;
     if (runtimeTagsFromTokenScope) {
-      console.log("runtimeTagsFromTokenScope", runtimeTagsFromTokenScope);
-      console.log("token", token);
       const tokenPayload: any = TokenService.tryGetJwtPayload(token);
-      console.log("tokenPayload", tokenPayload);
       if (!tokenPayload) {
         return;
       }
       if (!tokenPayload.scope) {
         return;
       }
-      const scopes: string[] = tokenPayload.scope.split(" ");
-      console.log("scopes from token", scopes);
+      const scopes: string[] = String(tokenPayload.scope).split(" ");
       if (tokenPayload && tokenPayload.scope) {
         for (let rtKey in runtimeTagsFromTokenScope) {
           const rtValue = runtimeTagsFromTokenScope[rtKey];
@@ -494,29 +493,43 @@ export class TokenService {
     if (!tokenConfig) {
       return null;
     }
-    let retrieveUrl: string =
-      tokenConfig.retrieveEndpointUrl + `?code=${codeFromUrlQuery}`;
+    if (!tokenConfig.retrieveEndpointUrl) {
+      console.error(
+        `token source ${tokenSourceUid} has no retrieveEndpointUrl`,
+      );
+      return null;
+    }
+    const query = new URLSearchParams({ code: codeFromUrlQuery });
     if (tokenConfig.additionalAuthArgs) {
       for (const [key, value] of Object.entries(
         tokenConfig.additionalAuthArgs!,
       )) {
-        retrieveUrl += `&${key}=${value}`;
+        query.set(key, String(value));
       }
     }
-    retrieveUrl += `&client_id=${tokenConfig.clientId}`;
+    if (tokenConfig.clientId) query.set("client_id", tokenConfig.clientId);
+    const separator = tokenConfig.retrieveEndpointUrl.includes("?") ? "&" : "?";
     try {
-      const response = await fetch(retrieveUrl, {
-        method: "Get",
-        credentials: "include",
-        mode: "cors",
-      });
+      const response = await fetch(
+        tokenConfig.retrieveEndpointUrl + separator + query.toString(),
+        {
+          method: "GET",
+          credentials: "include",
+          mode: "cors",
+        },
+      );
+      if (!response.ok) {
+        console.error(
+          `token retrieval failed: ${response.status} ${response.statusText}`,
+        );
+        return null;
+      }
       const tokenInfo: any = await response.json();
-      return tokenInfo.access_token;
+      return tokenInfo?.access_token || null;
     } catch (error) {
-      console.error(error);
+      console.error("token retrieval failed", error);
+      return null;
     }
-
-    return "token_todo";
   }
 
   static performEmbeddedOauthLogin(
@@ -562,16 +575,14 @@ export class TokenService {
     portfolio: string | null,
     popup: boolean = false,
   ) {
-    let scope: string = "";
+    // OAuth scopes are separated by spaces
+    const scopes: string[] = [];
     if (tokenConfig.claims) {
       for (const [key, value] of Object.entries(tokenConfig.claims)) {
-        if (key == "_") {
-          scope += `${value}`;
-        } else {
-          scope += `${key}:${value}`;
-        }
+        scopes.push(key == "_" ? `${value}` : `${key}:${value}`);
       }
     }
+    const scope: string = scopes.join(" ");
 
     var params: any = {
       client_id: tokenConfig.clientId,

@@ -1,23 +1,28 @@
 import React, { useEffect, useState } from "react";
 import { PortfolioConnector } from "../PortfolioConnector";
 import { PortfolioEntry } from "../PortfolioEntry";
-import { PortfolioDescription } from "ushell-portfoliodescription";
-import DropdownSelect from "ushell-common-components/dist/cjs/_Atoms/DropdownSelect";
+import { DropdownSelect } from "ushell-common-components";
 
 const PortfolioSelector: React.FC<{
   url: string;
   onPortfolioSelected: (portfolioUrl: string) => void;
 }> = ({ url, onPortfolioSelected }) => {
   const [portfolioEntries, setPortfolioEntries] = useState<PortfolioEntry[]>(
-    []
+    [],
   );
   const [tags, setTags] = useState<{ [tagName: string]: string[] }>({});
+  const [loadError, setLoadError] = useState(false);
   const [selectedByTag, setSelectedByTag] = useState<{
     [tagName: string]: string;
   }>({});
 
   useEffect(() => {
     PortfolioConnector.getPortfolioIndex(url).then((pi) => {
+      if (!pi) {
+        setLoadError(true);
+        return;
+      }
+      setLoadError(false);
       setPortfolioEntries(pi);
       const tags1: { [tagName: string]: string[] } = {};
       pi.forEach((pe: PortfolioEntry) => {
@@ -76,7 +81,7 @@ const PortfolioSelector: React.FC<{
 
   function getTagOptions(
     tagKey: string,
-    index: number
+    index: number,
   ): { label: string; value: any }[] {
     if (index == 0) {
       return tags[tagKey].map((tv: string) => {
@@ -106,6 +111,11 @@ const PortfolioSelector: React.FC<{
     <div className="flex h-screen w-screen  overflow-auto m-auto">
       <div className="flex flex-col mx-auto my-20 bg-bg4 dark:bg-bg8dark p-2 rounded-md min-w-96 overflow-auto">
         <h1 className="text-lg border-b">Select a portfolio</h1>
+        {loadError && (
+          <p className="p-2 text-red-500">
+            The portfolio index could not be loaded.
+          </p>
+        )}
         {Object.keys(tags).map((t, i) => (
           <div key={t} className="p-1 mx-auto w-full">
             <label>{t}</label>
@@ -125,8 +135,7 @@ const PortfolioSelector: React.FC<{
                 value: selectedByTag[t],
               }}
               onOptionSet={(o: any) => {
-                console.log("option set", o);
-                updateSelected(t, o.value);
+                if (o) updateSelected(t, o.value);
               }}
             ></DropdownSelect>
           </div>

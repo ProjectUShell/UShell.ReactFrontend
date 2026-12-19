@@ -8,7 +8,26 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
-*(none)*
+ - Breaking Change: Tailwind 4 and build target ES2020 (requires Chrome/Edge 111+, Safari 16.4+, Firefox 128+)
+ - New Feature: WidgetHost implements `getServiceByName` (module.json `services`, URL relative to the module), `getDataSource`, `subscribeEvent` (returns an unsubscribe function) and `allignWidgetNavPanelLeft`
+ - New Feature: `applicationScope://<name>` in `mapDynamic` resolves scope entries by name (index form still supported)
+ - New Feature: module descriptions merge `services` and `datasources`; modules are loaded in parallel
+ - New Feature: dev mode against UniversalBFF with local CommonComponents/ModuleBase sources (`npm start`) and module bundle dev servers
+ - Security: tokens, codes and OAuth responses are no longer logged or stored in the local storage; a failed code exchange no longer counts as signed in; expired tokens are dropped; tokens are removed from the address bar
+ - Fix: remote widgets were remounted (state lost) on every shell render; failed module loads showed 'Loading...' forever
+ - Fix: sign-in inside the login iframe rendered the whole shell inside the iframe
+ - Fix: after signing in or out without reload the datastores kept the old state (FUSE datasources missing)
+ - Fix: popup login opened a popup on every render, iframe login leaked intervals
+ - Fix: closing an unknown use case removed the last open use case
+ - Fix: nested menu folders were duplicated, `Scope_`/`NotScope_` menu rules never applied
+ - Fix: breadcrumb items did nothing on click and jumping back kept the wrong items
+ - Fix: `mapDynamic` was passed as object (crash with ES2020)
+ - Fix: the built index.html lost its attribute quotes, so hosts could not inject base path and portfolio location
+ - Fix: anonymous access checks used the wrong lists, new application scope keys were dropped
+ - Error screen when booting the shell fails; a failing datastore is reported and left out
+ - Old CRA shell, dead components and local copies of CommonComponents parts removed; imports only from the CommonComponents index (requires ushell-common-components ^2.0.0)
+ - Packages updated (React 18.3, react-router 7, webpack-cli 7, webpack-dev-server 6, TypeScript 5.9); Babel removed
+ - Tests with Vitest
 
 
 

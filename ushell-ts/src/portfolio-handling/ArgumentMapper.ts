@@ -7,7 +7,7 @@ export class ArgumentMapper {
     argumentObject: any,
     sourceUseCaseUow: any,
     forceClone: boolean,
-    commandArgs?: object
+    commandArgs?: object,
   ): any {
     if (!argumentObject) {
       return {};
@@ -22,25 +22,6 @@ export class ArgumentMapper {
       }
     }
 
-    // let settingsGetter: Observable<Object[]>;
-    // if(this.settings){
-    //     settingsGetter = this.settings.getRecords()
-    // }
-    // else{
-    //     settingsGetter = of([] as Object[]);
-    // }
-
-    // return settingsGetter.pipe(map((allSettingsObjects)=>{
-
-    // console.log(
-    //   "resolveDynamicMapping is using argumentObject:",
-    //   argumentObject
-    // );
-    // console.log(
-    //   "resolveDynamicMapping is using sourceUseCaseUow:",
-    //   sourceUseCaseUow
-    // );
-
     // a single entry is accepted as well (portfolios in the wild use both forms)
     const declaredMapping = argumentObject["mapDynamic"];
     let mappingEntries = (
@@ -49,7 +30,6 @@ export class ArgumentMapper {
       use: string;
       for: string;
     }[];
-    // console.log("mappingEntries", mappingEntries);
     let clone: object = {};
     this.copyRecursive(argumentObject, clone);
 
@@ -57,23 +37,10 @@ export class ArgumentMapper {
       let value: any = null;
       let error: string | null = null;
       let sourcePath: string = mappingEntry.use.substring(
-        mappingEntry.use.indexOf("://") + 3
+        mappingEntry.use.indexOf("://") + 3,
       );
       if (mappingEntry.use.startsWith("setting://")) {
-        // if(this.settings){
-        //     let settingsObjectKey = sourcePath.substring(0, sourcePath.indexOf("."));
-        //     let settingsPropertyName = sourcePath.substring(sourcePath.indexOf(".") + 1);
-        //     let settingsObj = allSettingsObjects.filter((obj,idx,arr)=>obj['settingsKey']==settingsObjectKey)[0];
-        //     if(settingsObj){
-        //         value = ArgumentMapper.pickValue(settingsObj, settingsPropertyName);
-        //     }
-        //     else{
-        //         error = "There is no record in the Settings-DataSource with key '" + settingsObjectKey + "'";
-        //     }
-        // }
-        // else{
-        //     error = "Settings-DataSource not found";
-        // }
+        error = "the settings channel is not supported";
       } else if (mappingEntry.use.startsWith("commandArgs://")) {
         if (commandArgs) {
           value = ArgumentMapper.pickValue(commandArgs, sourcePath);
@@ -93,14 +60,10 @@ export class ArgumentMapper {
           value = ArgumentMapper.pickValue(sourceUseCaseUow, sourcePath);
         }
       } else if (mappingEntry.use.startsWith("applicationScope://")) {
-        const applicationScope: any =
-          PortfolioManager.GetPortfolio().applicationScope;
-        const applicationScopeEntry: ApplicationScopeEntry =
-          ArgumentMapper.pickValue(applicationScope, sourcePath);
-        // console.log("resolving applicationScopeEntry", applicationScopeEntry);
-
-        value = applicationScopeEntry;
-        // console.log("resolving applicationScopeEntry value", value);
+        value = ArgumentMapper.pickApplicationScopeValue(
+          PortfolioManager.GetPortfolio().applicationScope || [],
+          sourcePath,
+        );
       } else if (mappingEntry.use.startsWith("userInput://")) {
         error = "this channel is under construction!";
       } else {
@@ -114,29 +77,35 @@ export class ArgumentMapper {
       if (error) {
         console.error("resolveArgumentMapping failed: " + error);
       } else {
-        console.log(
-          "resolveArgumentMapping: using '" +
-            value +
-            "' for '" +
-            mappingEntry.for +
-            "'"
-        );
         ArgumentMapper.applyValue(value, clone, mappingEntry.for);
       }
     }
 
     return clone;
-    // }));
   }
 
-  // private getValueFromSettings(sourcePath: string): Observable<object>
-  // {
-  //     let settingsObjectKey = sourcePath.substring(0, sourcePath.indexOf("."));
-  //     let settingsPropertyName = sourcePath.substring(sourcePath.indexOf(".") + 1);
-  //     return this.settings.getRecord({settingsKey: settingsObjectKey}).pipe(map((settingsObj)=> {
-  //         return ArgumentMapper.pickValue(settingsObj, settingsPropertyName);
-  //     }))
-  // }
+  /**
+   * 'applicationScope://<name>' gives the value of the scope entry with that name,
+   * 'applicationScope://<name>.<path>' a property of the entry; an index (legacy: '0.initialValue')
+   * addresses the entry by position.
+   */
+  public static pickApplicationScopeValue(
+    applicationScope: ApplicationScopeEntry[],
+    path: string,
+  ): any {
+    if (!Array.isArray(applicationScope)) {
+      return ArgumentMapper.pickValue(applicationScope, path);
+    }
+    const idx = path.indexOf(".");
+    const head = idx < 0 ? path : path.substring(0, idx);
+    const entry = applicationScope.find((e) => e.name == head);
+    if (entry) {
+      return idx < 0
+        ? entry.initialValue
+        : ArgumentMapper.pickValue(entry, path.substring(idx + 1));
+    }
+    return ArgumentMapper.pickValue(applicationScope, path);
+  }
 
   public static copyRecursive(source: object, target: any): void {
     for (const [key, value] of Object.entries(source)) {
@@ -144,9 +113,8 @@ export class ArgumentMapper {
       } else if (value == null) {
         target[key] = null;
       } else if (Array.isArray(value)) {
-        if (!target[key]) {
-          target[key] = [];
-        }
+        // arrays replace (merging the uow data into the defaults must not duplicate entries)
+        target[key] = [];
         for (var arrayItem of value) {
           if (arrayItem == null) {
             target[key].push(null);
@@ -169,19 +137,17 @@ export class ArgumentMapper {
     }
   }
 
+  /** reads a value by a dotted path ('a.b.c'); null if a part of the path does not exist */
   public static pickValue(sourceObject: any, path: string): any {
-    let idx = path.indexOf(".");
+    if (sourceObject === null || sourceObject === undefined) return null;
+    const idx = path.indexOf(".");
     if (idx < 0) {
-      // return sourceObject;
       return sourceObject[path];
     }
-    let propName: string = path.substring(0, idx);
-    if (propName) {
-      if (sourceObject[propName]) {
-        return this.pickValue(sourceObject[propName], path.substring(idx + 1));
-      }
-    }
-    return null;
+    const propName: string = path.substring(0, idx);
+    const next = sourceObject[propName];
+    if (!propName || next === null || next === undefined) return null;
+    return this.pickValue(next, path.substring(idx + 1));
   }
 
   private static applyValue(value: any, targetObject: any, targetPath: string) {
@@ -197,35 +163,9 @@ export class ArgumentMapper {
         ArgumentMapper.applyValue(
           value,
           targetObject[propName],
-          targetPath.substring(idx + 1)
+          targetPath.substring(idx + 1),
         );
       }
     }
   }
-
-  // public static resolvePlaceholders(input: string, startToken: string, endToken: string, getter: (name:string)=> string|null ): string {
-  //     let brStartIdx: number = -1;
-  //     brStartIdx = input.indexOf(startToken);
-  //     let loopProtector: number = 0;
-  //     while (brStartIdx >= 0){
-  //         loopProtector++;
-  //         let brEndIdx: number = input.indexOf(endToken, brStartIdx + 1);
-  //         if(brEndIdx == -1 || loopProtector > 5){
-  //             return input;
-  //         }
-  //         let keyPath: string = input.substring(brStartIdx + 1, brEndIdx);
-  //         let value = getter(keyPath);
-
-  //         if(value == undefined || value == null){
-  //             input = input.replace(startToken + keyPath + endToken, "");
-  //         }
-  //         else{
-  //             input = input.replace(startToken + keyPath + endToken, value?.toString());
-  //         }
-  //         input = input.replace("''", "").trim();
-  //         //next
-  //         brStartIdx = input.indexOf(startToken);
-  //     }
-  //     return input;
-  // }
 }

@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { ArgumentMapper } from "./ArgumentMapper";
 
-// the real PortfolioManager pulls in the whole app (and a circular import, finding F-22)
+// the real PortfolioManager pulls in the whole shell (workspace handling, common components)
 vi.mock("./PortfolioManager", () => ({
   PortfolioManager: {
     GetPortfolio: () => ({
-      applicationScope: { Tenant: { name: "Tenant", initialValue: "A" } },
+      applicationScope: [
+        { name: "Tenant", label: "Mandant", initialValue: "A" },
+        { name: "Year", label: "Jahr", initialValue: 2026 },
+      ],
     }),
   },
 }));
@@ -94,14 +97,40 @@ describe("ArgumentMapper.resolveDynamicMapping (command arguments -> unit of wor
   });
 });
 
-it("maps application scope entries", () => {
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  const uow = ArgumentMapper.resolveDynamicMapping(
-    { mapDynamic: [{ use: "applicationScope://Tenant", for: "scope" }] },
-    {},
-    false,
-  );
-  expect(uow.scope).toEqual({ name: "Tenant", initialValue: "A" });
+describe("ArgumentMapper: applicationScope:// channel", () => {
+  it("resolves an entry by name to its value, deeper paths to properties of the entry", () => {
+    const uow = ArgumentMapper.resolveDynamicMapping(
+      {
+        mapDynamic: [
+          { use: "applicationScope://Tenant", for: "tenant" },
+          { use: "applicationScope://Year.label", for: "yearLabel" },
+        ],
+      },
+      {},
+      false,
+    );
+    expect(uow.tenant).toBe("A");
+    expect(uow.yearLabel).toBe("Jahr");
+  });
+
+  it("still accepts the legacy index form", () => {
+    const uow = ArgumentMapper.resolveDynamicMapping(
+      {
+        mapDynamic: [{ use: "applicationScope://1.initialValue", for: "year" }],
+      },
+      {},
+      false,
+    );
+    expect(uow.year).toBe(2026);
+  });
+});
+
+describe("ArgumentMapper.copyRecursive", () => {
+  it("replaces arrays instead of appending (uow data merged into the defaults)", () => {
+    const target: any = { ids: [1, 2], keep: "x" };
+    ArgumentMapper.copyRecursive({ ids: [3] }, target);
+    expect(target).toEqual({ ids: [3], keep: "x" });
+  });
 });
 
 describe("ArgumentMapper.pickValue", () => {
@@ -109,5 +138,11 @@ describe("ArgumentMapper.pickValue", () => {
     const source = { a: { b: { c: 3 } } };
     expect(ArgumentMapper.pickValue(source, "a.b.c")).toBe(3);
     expect(ArgumentMapper.pickValue(source, "x.b")).toBeNull();
+  });
+
+  it("keeps falsy values on the path and is null safe", () => {
+    expect(ArgumentMapper.pickValue({ a: { count: 0 } }, "a.count")).toBe(0);
+    expect(ArgumentMapper.pickValue({ a: null }, "a.b")).toBeNull();
+    expect(ArgumentMapper.pickValue(null, "a")).toBeNull();
   });
 });
