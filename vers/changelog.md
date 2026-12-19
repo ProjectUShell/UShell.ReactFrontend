@@ -8,6 +8,8 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - New Feature: loads the product CI description of the portfolio (`ciDescriptionUrl`, relative to the portfolio json; look, primary color, density, default color mode, user customizing allowed, logos) and passes it to the shell layout
+ - Shell stylesheet imports the theme values `looks.css` of CommonComponents
  - Breaking Change: Tailwind 4 and build target ES2020 (requires Chrome/Edge 111+, Safari 16.4+, Firefox 128+)
  - New Feature: WidgetHost implements `getServiceByName` (module.json `services`, URL relative to the module), `getDataSource`, `subscribeEvent` (returns an unsubscribe function) and `allignWidgetNavPanelLeft`
  - New Feature: `applicationScope://<name>` in `mapDynamic` resolves scope entries by name (index form still supported)

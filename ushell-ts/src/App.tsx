@@ -11,6 +11,7 @@ import {
   ShellLayout,
   ShellMenu,
   ShellMenuState,
+  UShellCiDescription,
 } from "ushell-common-components";
 import { UsecaseState } from "ushell-modulebase";
 import { CommandDescription } from "ushell-portfoliodescription";
@@ -53,6 +54,8 @@ const App = () => {
   const [loginCallbackState, setLoginCallbackState] =
     useState<LoginCallbackState>("none");
   const [menu, setMenu] = useState<ShellMenu | null>(null);
+  const [ciDescription, setCiDescription] =
+    useState<UShellCiDescription | null>(null);
   const [appBreadcrumbItems, setAppBreadcrumbItems] = useState<
     AppBreadcrumbItem[]
   >([]);
@@ -95,6 +98,12 @@ const App = () => {
         if (cancelled) return;
         PortfolioManager.SetPortfolioLocation(portfolioLocation);
         PortfolioManager.SetModule(loaded.portfolio, loaded.module);
+        const ci = await PortfolioLoader.loadCiDescription(
+          loaded.portfolio,
+          portfolioLocation,
+        );
+        if (cancelled) return;
+        setCiDescription(ci);
 
         if (portfolio && !searchParams.get("portfolio")) {
           searchParams.set("portfolio", portfolio);
@@ -241,10 +250,11 @@ const App = () => {
   }
 
   const currentPortfolio = PortfolioManager.GetPortfolio();
-  const logoUrl: string | undefined =
-    loadShellSettings().colorMode == ColorMode.Dark
-      ? currentPortfolio.logoUrlDark
-      : currentPortfolio.logoUrlLight;
+  const isDark: boolean = loadShellSettings().colorMode == ColorMode.Dark;
+  // the CI description of the product wins over the logos of the portfolio
+  const logoUrl: string | undefined = isDark
+    ? ciDescription?.logoUrlDark || currentPortfolio.logoUrlDark
+    : ciDescription?.logoUrlLight || currentPortfolio.logoUrlLight;
 
   return (
     <ShellLayout
@@ -273,6 +283,7 @@ const App = () => {
         </div>
       }
       shellMenu={menu || { items: [] }}
+      ciDescription={ciDescription}
     >
       {workspace}
       {modalUsecaseState && (

@@ -2,6 +2,7 @@ import {
   ModuleDescription,
   PortfolioDescription,
 } from "ushell-portfoliodescription";
+import { UShellCiDescription } from "ushell-common-components";
 
 export interface LoadedPortfolio {
   portfolio: PortfolioDescription;
@@ -106,6 +107,33 @@ export class PortfolioLoader {
       basPath = basPath.substring(0, basPath.indexOf("/portfolio"));
     }
     return this.combineUrl(basPath, moduleUrl);
+  }
+
+  /**
+   * Loads the corporate identity of the product (portfolio.ciDescriptionUrl, relative to the
+   * portfolio json). Optional: errors are logged and yield null, the shell starts with defaults.
+   */
+  static async loadCiDescription(
+    portfolio: PortfolioDescription,
+    portfolioLocation: string,
+  ): Promise<UShellCiDescription | null> {
+    const ciUrl: string | null | undefined = portfolio.ciDescriptionUrl;
+    if (!ciUrl || ciUrl.trim() === "") return null;
+    try {
+      const portfolioUrl: string = new URL(
+        this.combineUrl(portfolioLocation, this._PortfolioUrl || "default.portfolio") + ".json",
+        window.location.href,
+      ).href;
+      const finalUrl: string = new URL(ciUrl, portfolioUrl).href;
+      const ci: UShellCiDescription = await fetchJson(finalUrl);
+      // logos are relative to the ci description itself
+      if (ci.logoUrlLight) ci.logoUrlLight = new URL(ci.logoUrlLight, finalUrl).href;
+      if (ci.logoUrlDark) ci.logoUrlDark = new URL(ci.logoUrlDark, finalUrl).href;
+      return ci;
+    } catch (err) {
+      console.warn(`The CI description '${ciUrl}' could not be loaded`, err);
+      return null;
+    }
   }
 
   static isPathAbsolute(path: string): boolean {

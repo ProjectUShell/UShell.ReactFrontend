@@ -8,6 +8,7 @@
  */
 @import 'tailwindcss';
 @import 'ushell-common-components/dist/theme.css';
+@import 'ushell-common-components/dist/looks.css';
 @import 'ushell-common-components/dist/base.css';
 
 @source '../';
