@@ -1,6 +1,6 @@
 import React, { ReactElement } from "react";
 import {
-  getIcon,
+  Icon,
   ShellMenu,
   ShellMenuItem as MenuItem,
 } from "ushell-common-components";
@@ -9,7 +9,6 @@ import {
   CommandDescription,
   ModuleDescription,
 } from "ushell-portfoliodescription";
-import PowerIcon from "../shell-layout/_Icons/PowerIcon";
 import { TokenService } from "../authentication/TokenService";
 import { PortfolioManager } from "./PortfolioManager";
 import { ArgumentMapper } from "./ArgumentMapper";
@@ -18,15 +17,11 @@ type ExecuteCommand = (command: CommandDescription, e: any) => void;
 
 /** menuFolder of commands that are shown as icon in the top bar instead of the menu */
 const TOP_BAR_FOLDER = "TopBar";
+const TOP_BAR_ICON_SIZE = 19;
 
 export class MenuBuilder {
-  private static getIcon(iconKey: string): ReactElement {
-    switch (iconKey) {
-      case "Power":
-        return <PowerIcon size={1.2}></PowerIcon>;
-      default:
-        return getIcon(iconKey);
-    }
+  private static getIcon(iconKey: string, size: number = 16): ReactElement {
+    return <Icon name={iconKey} size={size} />;
   }
 
   private static tryGetScopeValue(scopeName: string): any {
@@ -93,7 +88,7 @@ export class MenuBuilder {
                 className="align-middle "
                 onClick={(e) => executeCommand(command, e)}
               >
-                {this.getIcon(command.iconKey ? command.iconKey : "")}
+                {this.getIcon(command.iconKey || "", TOP_BAR_ICON_SIZE)}
               </button>
             ),
             id: command.uniqueCommandKey,

@@ -8,6 +8,7 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - New Feature: icons in the menu (`iconKey` of the commands) and in the tabs of a workspace (`iconName` of the usecase or workspace); names of the icon set of CommonComponents, of Font Awesome (`fa-user`) or PrimeIcons
  - Fix: the known values (labels of enums) of all datastores but the first were lost, their fields showed numbers
  - Fix: the production build showed an empty page (JavaScript minifier of webpack 5.114), it uses terser now
  - New Feature: loads the product CI description of the portfolio (`ciDescriptionUrl`, relative to the portfolio json; look, primary color, density, default color mode, user customizing allowed, logos) and passes it to the shell layout

@@ -15,6 +15,7 @@ import {
   EntitySelection,
   GuifadFuse,
   GuifadModule,
+  Icon,
 } from "ushell-common-components";
 import { RemoteWidgetDescription } from "../federation/RemoteWidgetDescription";
 import FederatedComponentProxy from "../federation/_Molecules/FederatedComponentProxy";
@@ -217,10 +218,26 @@ export class WorkspaceManager {
     return title;
   }
 
+  /** `iconName` of the usecase, otherwise of its workspace ("modal" is a marker, not an icon) */
+  getIconForUseCase(state: UsecaseState): React.JSX.Element | undefined {
+    const module = PortfolioManager.GetModule();
+    const usecaseIcon: string | undefined = module.usecases.find(
+      (u) => u.usecaseKey == state.usecaseKey,
+    )?.iconName;
+    const iconName: string | undefined =
+      usecaseIcon && usecaseIcon != "modal"
+        ? usecaseIcon
+        : module.workspaces.find(
+            (w) => w.workspaceKey == state.parentWorkspaceKey,
+          )?.iconName;
+    return iconName ? <Icon name={iconName} /> : undefined;
+  }
+
   getTabItems(usecaseStates: UsecaseState[]): TabItem[] {
     return usecaseStates.map((ucs) => {
       return {
         title: this.getTitleForUseCase(ucs),
+        icon: this.getIconForUseCase(ucs),
         id: ucs.usecaseInstanceUid,
         tag: ucs,
         canClose: !ucs.fixed,
