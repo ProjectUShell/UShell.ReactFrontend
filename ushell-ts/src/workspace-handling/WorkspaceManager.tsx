@@ -213,7 +213,25 @@ export class WorkspaceManager {
   closeUsecase(usecaseState: UsecaseState): void {
     if (usecaseState.fixed) return;
     if (this.isModal(usecaseState)) this.terminateModal(usecaseState);
-    else this.terminateUsecase(usecaseState);
+    else this.terminateUsecase(usecaseState, this.isShown(usecaseState));
+  }
+
+  /**
+   * False when the user is somewhere else already, e.g. in the tab a command of the closing
+   * use case has just opened: that one must stay visible.
+   */
+  private isShown(usecaseState: UsecaseState): boolean {
+    const place: string | undefined = window.location.pathname
+      .split("/")
+      .filter((part) => part)
+      .pop();
+    return (
+      !place ||
+      [
+        usecaseState.usecaseInstanceUid,
+        usecaseState.parentWorkspaceKey,
+      ].includes(decodeURIComponent(place))
+    );
   }
 
   /** `iconName: "modal"` marks use cases that are shown as a modal */

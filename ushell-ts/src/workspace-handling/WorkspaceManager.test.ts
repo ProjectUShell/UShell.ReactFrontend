@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const module: any = {
   workspaces: [{ workspaceKey: "ws" }],
@@ -153,6 +153,22 @@ describe("running use cases", () => {
   });
 });
 
+describe("closing a use case", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("goes to the workspace, but not away from a tab that was just opened", () => {
+    const { wm, navigated } = managerWithTwoUsecases();
+    const [first, second] = wm.getUsecaseStates("ws");
+    navigated.length = 0;
+    window.history.replaceState(null, "", "/ws/" + second.usecaseInstanceUid);
+    wm.closeUsecase(first);
+    expect(navigated).toEqual([]);
+    expect(wm.getUsecaseStates("ws")).toHaveLength(1);
+    wm.closeUsecase(second);
+    expect(navigated).toEqual(["ws"]);
+  });
+});
+
 describe("a changed module description", () => {
   const change = (defaults: any) =>
     (module.usecases = [
@@ -197,6 +213,26 @@ describe("a changed module description", () => {
       ]),
     );
     expect(stored().unitOfWork).toEqual({ entityName: "Nation", title: "New" });
+  });
+
+  it("brings fixed tabs of former versions up to date", () => {
+    change({ entityName: "Person", details: ["A", "B"] });
+    localStorage.setItem(
+      "Test|ws",
+      JSON.stringify([
+        {
+          usecaseInstanceUid: "1",
+          usecaseKey: "uc",
+          fixed: true,
+          unitOfWork: { entityName: "Person", details: ["A"], viewState: {} },
+        },
+      ]),
+    );
+    expect(stored().unitOfWork).toEqual({
+      entityName: "Person",
+      details: ["A", "B"],
+      viewState: {},
+    });
   });
 });
 

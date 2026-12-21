@@ -62,8 +62,9 @@ export function withCurrentDefaults(
             ? uow[k] === undefined
             : fingerprint(uow[k]) == former[k]),
       )
-    : // stored by a former version: only what is missing is certain
-      Object.keys(current).filter((k) => uow[k] === undefined);
+    : // stored by a former version: a fixed tab was started with the declared values and would keep
+      // the old ones forever; otherwise only what is missing is certain
+      Object.keys(current).filter((k) => state.fixed || uow[k] === undefined);
   if (former && sameValue(former, current)) return state;
   const unitOfWork: any = { ...uow };
   if (changed.length > 0) {
