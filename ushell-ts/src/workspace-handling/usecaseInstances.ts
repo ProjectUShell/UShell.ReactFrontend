@@ -6,6 +6,8 @@ import { ArgumentMapper } from "../portfolio-handling/ArgumentMapper";
 export interface UsecaseInstanceState extends UsecaseState {
   /** the values the use case was started with (its unit of work changes while working) */
   instanceKey?: string;
+  /** fingerprints of the declared start values, to notice a changed module description */
+  defaultsKey?: { [name: string]: string };
 }
 
 function sorted(value: any): any {
@@ -17,6 +19,61 @@ function sorted(value: any): any {
     .filter((k) => k != "mapDynamic" && value[k] !== undefined)
     .forEach((k) => (result[k] = sorted(value[k])));
   return result;
+}
+
+/** short fingerprint: layouts are large and the state is stored with every change */
+function fingerprint(value: any): string {
+  const text: string = JSON.stringify(sorted(value ?? null));
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 2654435761);
+    b = Math.imul(b ^ text.charCodeAt(i), 1597334677);
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+
+export function defaultsKeyOf(declared: any): { [name: string]: string } {
+  const result: { [name: string]: string } = {};
+  Object.keys(declared ?? {})
+    .filter((k) => k != "mapDynamic")
+    .forEach((k) => (result[k] = fingerprint(declared[k])));
+  return result;
+}
+
+/**
+ * The state of a use case is stored for the user. When the module description changes afterwards, the new
+ * start values have to arrive nevertheless - except those the user or the widget changed meanwhile.
+ * `resolve` gives the current start values (only called when something changed).
+ */
+export function withCurrentDefaults(
+  state: UsecaseInstanceState,
+  declared: any,
+  resolve: () => any,
+): UsecaseInstanceState {
+  const current = defaultsKeyOf(declared);
+  const former = state.defaultsKey;
+  const uow: any = state.unitOfWork ?? {};
+  const changed: string[] = former
+    ? Object.keys({ ...former, ...current }).filter(
+        (k) =>
+          former[k] !== current[k] &&
+          (former[k] === undefined
+            ? uow[k] === undefined
+            : fingerprint(uow[k]) == former[k]),
+      )
+    : // stored by a former version: only what is missing is certain
+      Object.keys(current).filter((k) => uow[k] === undefined);
+  if (former && sameValue(former, current)) return state;
+  const unitOfWork: any = { ...uow };
+  if (changed.length > 0) {
+    const values: any = resolve();
+    changed.forEach((k) => {
+      if (current[k] === undefined) delete unitOfWork[k];
+      else unitOfWork[k] = values[k];
+    });
+  }
+  return { ...state, unitOfWork, defaultsKey: current };
 }
 
 /** text that is the same for the same start values, independent of their order */

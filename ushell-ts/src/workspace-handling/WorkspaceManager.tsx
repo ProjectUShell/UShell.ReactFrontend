@@ -18,9 +18,11 @@ import {
   Icon,
 } from "ushell-common-components";
 import {
+  defaultsKeyOf,
   instanceKeyOf,
   isSameInstance,
   UsecaseInstanceState,
+  withCurrentDefaults,
 } from "./usecaseInstances";
 import { RemoteWidgetDescription } from "../federation/RemoteWidgetDescription";
 import FederatedComponentProxy from "../federation/_Molecules/FederatedComponentProxy";
@@ -96,6 +98,7 @@ export class WorkspaceManager {
 
     const newUsecaseState: UsecaseInstanceState = {
       instanceKey,
+      defaultsKey: defaultsKeyOf(usecase.unitOfWorkDefaults),
       fixed: false,
       parentWorkspaceKey: workspaceKey,
       title: usecase.title,
@@ -356,6 +359,7 @@ export class WorkspaceManager {
     }
     const state: UsecaseInstanceState = {
       instanceKey: instanceKeyOf(uowInitializationData),
+      defaultsKey: defaultsKeyOf(useCase.unitOfWorkDefaults),
       usecaseInstanceUid: uuidv4(),
       usecaseKey: useCase.usecaseKey,
       title: useCase.title,
@@ -440,7 +444,16 @@ export class WorkspaceManager {
     if (!usecaseStatesFromLocalStorageJson) return [];
     try {
       const parsed = JSON.parse(usecaseStatesFromLocalStorageJson);
-      return Array.isArray(parsed) ? parsed : [];
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map((state: UsecaseInstanceState) => {
+        const declared: any = PortfolioManager.GetModule().usecases.find(
+          (u) => u.usecaseKey == state.usecaseKey,
+        )?.unitOfWorkDefaults;
+        if (!declared) return state;
+        return withCurrentDefaults(state, declared, () =>
+          ArgumentMapper.resolveDynamicMapping(declared, {}, true),
+        );
+      });
     } catch {
       console.warn(
         `Ignoring invalid stored usecase states of '${workspaceKey}'`,

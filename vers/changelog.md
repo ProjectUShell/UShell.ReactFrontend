@@ -8,6 +8,7 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - Fix: changed `unitOfWorkDefaults` of a module description did not reach users who had opened the use case before; values the user or the widget changed stay
  - New Feature: the standard modules of CommonComponents (`table`, `form`, `guifad`) can be used as `widgetClass`; upper and lower case do not matter for built-in widgets
  - New Feature: `singletonActionkey` of a use case decides which open tab is shown again; without it the values the use case was started with (changes of the widget no longer lead to a second tab)
  - New Feature: `WidgetHost.closeUsecase()` closes the tab or modal of the widget

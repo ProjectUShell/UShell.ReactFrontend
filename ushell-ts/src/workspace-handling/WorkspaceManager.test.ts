@@ -153,6 +153,53 @@ describe("running use cases", () => {
   });
 });
 
+describe("a changed module description", () => {
+  const change = (defaults: any) =>
+    (module.usecases = [
+      { ...module.usecases[0], unitOfWorkDefaults: defaults },
+    ]);
+  const stored = () => new WorkspaceManager().getUsecaseStates("ws")[0];
+
+  it("reaches stored use cases, values that were changed stay", () => {
+    change({ entityName: "Person", fields: ["A"], pageSize: 20, old: 1 });
+    const wm = new WorkspaceManager();
+    wm.startUsecase("ws", "uc", { recordKey: 5 });
+    const [state] = wm.getUsecaseStates("ws");
+    state.unitOfWork = { ...state.unitOfWork, pageSize: 50, viewState: {} };
+    wm.updateUsecaseState(state);
+
+    change({ entityName: "Person", fields: ["B"], pageSize: 10, title: "New" });
+    const expected = {
+      entityName: "Person",
+      recordKey: 5,
+      fields: ["B"],
+      pageSize: 50,
+      title: "New",
+      viewState: {},
+    };
+    expect(stored().unitOfWork).toEqual(expected);
+    // also after the next change of the widget
+    const next = stored();
+    wm.updateUsecaseState(next);
+    expect(stored().unitOfWork).toEqual(expected);
+  });
+
+  it("only adds missing values to states of former versions", () => {
+    change({ entityName: "Person", title: "New" });
+    localStorage.setItem(
+      "Test|ws",
+      JSON.stringify([
+        {
+          usecaseInstanceUid: "1",
+          usecaseKey: "uc",
+          unitOfWork: { entityName: "Nation" },
+        },
+      ]),
+    );
+    expect(stored().unitOfWork).toEqual({ entityName: "Nation", title: "New" });
+  });
+});
+
 describe("titles of tabs", () => {
   it("follow the unit of work", () => {
     const { wm } = managerWithTwoUsecases();
