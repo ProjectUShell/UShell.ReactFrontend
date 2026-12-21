@@ -3,9 +3,9 @@
 Editor for the JSON files of a U-Shell application: portfolios (`*.portfolio.json`), module
 descriptions (`module.json`, `*.module.json`) and CI descriptions (`*.ci.json`).
 
-Stage 2 of 4 (see `UShell.Docs/.agents/PROGRESS.md`, Z3): file list, JSON editor with check,
-create, rename, delete; forms for portfolios and CI descriptions; live preview. The module editor
-follows.
+Stage 3 of 4 (see `UShell.Docs/.agents/PROGRESS.md`, Z3): file list, JSON editor with check,
+create, rename, delete; forms for portfolios, CI and module descriptions; live preview. Undo, checks
+and starting templates follow.
 
 ## Start
 
@@ -45,6 +45,25 @@ is empty.
   added by its dev server for `http://localhost:3020`; `--env designer=<origin>` for others). The
   user's own look and template settings of the shell are ignored in the preview.
 - Logos in the folder are shown through `GET /api/pictures/<path>` (pictures only, read only).
+
+## Module editor
+
+- Tabs: Overview (module, where each use case lands and by what, menu), Workspaces (with the use
+  cases always in them), Use cases, Commands, Data (data stores, data sources, services, entities).
+- Use cases of standard modules get the form their module describes (parameters by group, layouts,
+  events); own modules a widget class and their start values as JSON. "Take the layout of" copies the
+  layout of another use case. "Always there in" puts the use case into workspaces as tab from the
+  start (static assignments; the same list as "Always there" of a workspace).
+- Events ("Record opened" = double click, "Saved", ...) name a command; "New command that opens a use
+  case" creates it with the usual values (`commandArgs://key` -> `recordKey`, ...). The toolbar of a
+  use case are the commands placed there (`menuOwnerUsecaseKey`); "Add button" passes the selection
+  (`unitOfWork://selectedKeys.0`).
+- Renaming a key changes everything that refers to it (assignments, commands, events, also inside
+  dashboards and start pages).
+- Entities and fields: the preview sends the schema of each data store it loads (the designer cannot
+  load it itself, the stores need the sign-in of the shell); kept in this browser by store key. Or a
+  schema file of the folder (Data tab). Typing other names is always possible.
+- "Show in the preview" on a workspace makes the preview go there.
 
 ## Checks
 

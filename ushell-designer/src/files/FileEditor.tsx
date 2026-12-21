@@ -164,7 +164,7 @@ const FileEditor: React.FC<{
             {
               id: "json",
               label: "JSON",
-              icon: <Icon name="braces" size={14} />,
+              icon: <Icon name="code" size={14} />,
             },
           ]}
         />

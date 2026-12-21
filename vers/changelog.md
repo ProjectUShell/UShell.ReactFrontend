@@ -8,6 +8,9 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - Fix: `ushell-designer`: the JSON switch showed no icon (unknown icon name); a test reports unknown icon names
+ - New Feature: `ushell-designer` (stage 3): module editor - workspaces with their static use cases, use cases with the parameter forms of the standard modules (layouts, events, toolbar), all command fields with the place (menu, toolbar of a use case, top bar, not shown) and dynamic values, data stores, data sources, services, an overview where each use case lands; renaming a key follows all references
+ - New Feature: preview mode: the shell sends the designer the entities of each data store it loads (`ushell-preview-schema`) and shows a workspace the designer asks for (`ushell-designer-show`, only workspace paths)
  - New Feature: top bar: open use cases with icon, current one marked, close one or all; the user (name from the token, initials) in the avatar menu with sign out and the appearance settings
  - New Feature: `ushell-designer` (stage 2): forms for portfolio (all properties, sign-in, application scopes) and CI description (template and look as pictures, color, logos), live preview of the shell next to the editor
  - New Feature: preview mode of the shell for the designer (`?designerPreview` in a frame): takes the draft by message, only from origins named in `<meta name="designerOrigins">`; the dev server allows `http://localhost:3020` (`--env designer=` changes it, `none` switches it off), production builds never

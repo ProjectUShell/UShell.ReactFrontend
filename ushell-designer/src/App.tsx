@@ -16,7 +16,9 @@ import { emptyIndex, FolderIndex, loadFolderIndex } from "./model/folderIndex";
 import { objectOf, textOf } from "./model/jsonDocument";
 import PortfolioForm from "./portfolio/PortfolioForm";
 import { buildDraft, DesignerDraft } from "./preview/draft";
-import PreviewPane from "./preview/PreviewPane";
+import PreviewPane, { PreviewSchema } from "./preview/PreviewPane";
+import ModuleForm from "./module/ModuleForm";
+import { entitiesOf, rememberSchema } from "./module/schemas";
 import NewFileDialog from "./files/NewFileDialog";
 import RenameDialog from "./files/RenameDialog";
 import {
@@ -61,6 +63,23 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
   const [creating, setCreating] = useState<FileKind | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [index, setIndex] = useState<FolderIndex>(emptyIndex);
+  // the preview sent the entities of a module: proposals change
+  const [schemaVersion, setSchemaVersion] = useState(0);
+  const [show, setShow] = useState<{ workspaceKey: string } | null>(null);
+  const receiveSchema = useCallback((s: PreviewSchema) => {
+    const entities = entitiesOf(s.schema);
+    if (!entities.length || typeof s.datastoreKey != "string") return;
+    rememberSchema(s.datastoreKey, {
+      entities,
+      source: "the preview",
+      received: new Date().toISOString(),
+    });
+    setSchemaVersion((v) => v + 1);
+  }, []);
+  const readFile = useCallback(
+    async (path: string) => (await store.read(path)).content,
+    [store],
+  );
   const [preview, setPreview] = useState<{
     draft: DesignerDraft | null;
     portfolioPath: string | null;
@@ -299,6 +318,11 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
               index,
               (text) => setFile({ ...file, text }),
               (path) => open(path),
+              {
+                readFile,
+                schemaVersion,
+                showInPreview: (workspaceKey) => setShow({ workspaceKey }),
+              },
             )}
             preview={
               previewKind ? (
@@ -306,6 +330,8 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
                   draft={preview.draft}
                   portfolioPath={preview.portfolioPath}
                   problem={preview.problem}
+                  onSchema={receiveSchema}
+                  show={show}
                   note={
                     preview.standIn
                       ? "No portfolio of the folder uses this file: the preview shows it in a portfolio of its own."
@@ -372,10 +398,27 @@ function formOf(
   index: FolderIndex,
   setText: (text: string) => void,
   open: (path: string) => void,
+  module: {
+    readFile: (path: string) => Promise<string>;
+    schemaVersion: number;
+    showInPreview: (workspaceKey: string) => void;
+  },
 ): React.ReactNode | undefined {
-  if (file.kind != "portfolio" && file.kind != "ci") return undefined;
+  if (file.kind != "portfolio" && file.kind != "ci" && file.kind != "module")
+    return undefined;
   const value = objectOf(file.text) ?? {};
   const onChange = (v: object) => setText(textOf(v, file.saved));
+  if (file.kind == "module")
+    return (
+      <ModuleForm
+        key={file.path}
+        path={file.path}
+        value={value}
+        onChange={onChange}
+        index={index}
+        {...module}
+      />
+    );
   return file.kind == "portfolio" ? (
     <PortfolioForm
       path={file.path}

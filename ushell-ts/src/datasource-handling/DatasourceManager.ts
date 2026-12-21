@@ -13,6 +13,7 @@ import { FuseDataStore } from "ushell-common-components";
 import { TokenService } from "../authentication/TokenService";
 import { ArgumentMapper } from "../portfolio-handling/ArgumentMapper";
 import { LocalDataStore } from "./LocalDataStore";
+import { sendSchemaToDesigner } from "../portfolio-handling/DesignerPreview";
 
 export class DatasourceManager implements IDataSourceManager {
   private static _Instance: DatasourceManager | null = null;
@@ -91,6 +92,7 @@ export class DatasourceManager implements IDataSourceManager {
       if (result.status === "fulfilled") {
         this._Stores[key] = store;
         this.appendEntitySchema(store.getSchemaRoot());
+        sendSchemaToDesigner(key, store.getSchemaRoot());
       } else {
         this._FailedStoreKeys.push(key);
         console.error(

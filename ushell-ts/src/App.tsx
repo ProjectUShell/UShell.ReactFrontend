@@ -91,7 +91,16 @@ const App = () => {
   // preview of the designer: portfolio, modules and CI come from the draft it sends
   const [preview] = useState<boolean>(() => isDesignerPreview());
   const [draft, setDraft] = useState<DesignerDraft | null>(null);
-  useEffect(() => (preview ? listenForDrafts(setDraft) : undefined), [preview]);
+  useEffect(
+    () =>
+      preview
+        ? listenForDrafts(setDraft, window, (path) =>
+            // keeps ?designerPreview, so a reload stays a preview
+            latest.current.navigate("/" + path + window.location.search),
+          )
+        : undefined,
+    [preview],
+  );
 
   // boot: portfolio + modules -> OAuth response -> datastores -> menu
   useEffect(() => {

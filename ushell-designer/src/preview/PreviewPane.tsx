@@ -12,6 +12,14 @@ import { DesignerDraft } from "./draft";
 
 export const DRAFT_MESSAGE = "ushell-designer-draft";
 export const READY_MESSAGE = "ushell-preview-ready";
+export const SCHEMA_MESSAGE = "ushell-preview-schema";
+export const SHOW_MESSAGE = "ushell-designer-show";
+
+/** what the shell sends about the entities of a data store (see DesignerPreview.ts of ushell-ts) */
+export interface PreviewSchema {
+  datastoreKey: string;
+  schema: unknown;
+}
 const shellUrlKey = "ushell-designer-shell-url";
 export const defaultShellUrl = "http://localhost:3000/";
 
@@ -38,7 +46,11 @@ const PreviewPane: React.FC<{
   portfolioPath: string | null;
   note?: React.ReactNode;
   problem?: string | null;
-}> = ({ draft, portfolioPath, note, problem }) => {
+  /** the shell loaded a data store */
+  onSchema?: (schema: PreviewSchema) => void;
+  /** a workspace to show; a new object shows it again */
+  show?: { workspaceKey: string } | null;
+}> = ({ draft, portfolioPath, note, problem, onSchema, show }) => {
   const [shellUrl, setShellUrl] = useState<string>(
     () => localStorage.getItem(shellUrlKey) || defaultShellUrl,
   );
@@ -49,6 +61,8 @@ const PreviewPane: React.FC<{
   const frame = useRef<HTMLIFrameElement>(null);
   const latest = useRef<DesignerDraft | null>(draft);
   latest.current = draft;
+  const schemaHandler = useRef(onSchema);
+  schemaHandler.current = onSchema;
 
   let origin: string = "";
   try {
@@ -78,8 +92,15 @@ const PreviewPane: React.FC<{
         e.source !== frame.current?.contentWindow ||
         e.origin !== origin ||
         e.data?.type !== READY_MESSAGE
-      )
+      ) {
+        if (
+          e.source === frame.current?.contentWindow &&
+          e.origin === origin &&
+          e.data?.type === SCHEMA_MESSAGE
+        )
+          schemaHandler.current?.(e.data as PreviewSchema);
         return;
+      }
       clearTimeout(timer);
       setSilent(false);
       setReady(true);
@@ -92,6 +113,15 @@ const PreviewPane: React.FC<{
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src, generation]);
+
+  useEffect(() => {
+    if (ready && show && frame.current?.contentWindow && origin)
+      frame.current.contentWindow.postMessage(
+        { type: SHOW_MESSAGE, path: show.workspaceKey },
+        origin,
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, ready]);
 
   // changes after a pause, so typing does not restart the shell on every key
   useEffect(() => {

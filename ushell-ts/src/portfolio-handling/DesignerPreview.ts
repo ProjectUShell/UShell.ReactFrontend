@@ -21,6 +21,10 @@ import { UShellCiDescription } from "ushell-common-components";
  * Messages:
  *   shell -> designer   { type: 'ushell-preview-ready' }      the shell listens now
  *   designer -> shell   { type: 'ushell-designer-draft', draft: DesignerDraft }
+ *   shell -> designer   { type: 'ushell-preview-schema', datastoreKey, schema }
+ *                       the entities of a data store, after it was loaded (the designer cannot load
+ *                       them itself: the stores need the sign-in of the shell)
+ *   designer -> shell   { type: 'ushell-designer-show', path: '<workspaceKey>' }   show a workspace
  */
 
 export interface DesignerDraft {
@@ -33,6 +37,8 @@ export interface DesignerDraft {
 
 export const DRAFT_MESSAGE = "ushell-designer-draft";
 export const READY_MESSAGE = "ushell-preview-ready";
+export const SCHEMA_MESSAGE = "ushell-preview-schema";
+export const SHOW_MESSAGE = "ushell-designer-show";
 
 /** origins of designers the page allows */
 export function designerPreviewOrigins(doc: Document = document): string[] {
@@ -61,11 +67,23 @@ export function isDesignerPreview(win: Window = window): boolean {
 export function listenForDrafts(
   onDraft: (draft: DesignerDraft) => void,
   win: Window = window,
+  onShow?: (path: string) => void,
 ): () => void {
   const origins: string[] = designerPreviewOrigins(win.document);
   const receive = (e: MessageEvent) => {
     if (e.source !== win.parent || !origins.includes(e.origin)) return;
     const data: any = e.data;
+    if (data?.type === SHOW_MESSAGE) {
+      // only a workspace key or a path of this page, never another address
+      if (
+        onShow &&
+        typeof data.path == "string" &&
+        /^[\w.\-/]+$/.test(data.path) &&
+        !data.path.includes("//")
+      )
+        onShow(data.path.replace(/^\/+/, ""));
+      return;
+    }
     if (
       data?.type !== DRAFT_MESSAGE ||
       typeof data.draft?.portfolio !== "object"
@@ -79,6 +97,27 @@ export function listenForDrafts(
     win.parent.postMessage({ type: READY_MESSAGE }, origin),
   );
   return () => win.removeEventListener("message", receive);
+}
+
+/**
+ * Tells the designer which entities a data store has (only in the preview). By the key of the
+ * store: the shell joins all modules into one, the designer finds the stores of a module by key.
+ * Plain data: the schema is sent as JSON.
+ */
+export function sendSchemaToDesigner(
+  datastoreKey: string,
+  schema: unknown,
+  win: Window = window,
+): void {
+  if (!isDesignerPreview(win)) return;
+  const message = {
+    type: SCHEMA_MESSAGE,
+    datastoreKey,
+    schema: JSON.parse(JSON.stringify(schema ?? null)),
+  };
+  designerPreviewOrigins(win.document).forEach((origin) =>
+    win.parent.postMessage(message, origin),
+  );
 }
 
 /**

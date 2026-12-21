@@ -6,6 +6,9 @@ import {
   isDesignerPreview,
   listenForDrafts,
   READY_MESSAGE,
+  SCHEMA_MESSAGE,
+  sendSchemaToDesigner,
+  SHOW_MESSAGE,
 } from "./DesignerPreview";
 import { PortfolioLoader } from "./PortfolioLoader";
 
@@ -35,6 +38,42 @@ const framed = (search: string) => {
 };
 
 describe("designer preview", () => {
+  it("shows workspaces the designer asks for, but no other addresses", () => {
+    meta("http://localhost:3020");
+    const { win, parent, send } = framed("?designerPreview");
+    const shown: string[] = [];
+    listenForDrafts(
+      () => {},
+      win,
+      (p) => shown.push(p),
+    );
+    const ask = (path: any, origin = "http://localhost:3020") =>
+      send({ source: parent, origin, data: { type: SHOW_MESSAGE, path } });
+    ask("depot.Customers");
+    ask("/todo.Tasks/abc-1");
+    ask("https://evil.example");
+    ask("//evil.example");
+    ask("depot.Other", "http://evil.example");
+    expect(shown).toEqual(["depot.Customers", "todo.Tasks/abc-1"]);
+  });
+
+  it("sends the schema of a data store only as preview", () => {
+    const { win, parent } = framed("?designerPreview");
+    const schema = { entities: [{ name: "Person", fields: [] }] };
+    sendSchemaToDesigner("m.store", schema, win);
+    expect(parent.postMessage).not.toHaveBeenCalled();
+    meta("http://localhost:3020");
+    sendSchemaToDesigner("m.store", schema, win);
+    expect(parent.postMessage).toHaveBeenCalledWith(
+      {
+        type: SCHEMA_MESSAGE,
+        datastoreKey: "m.store",
+        schema,
+      },
+      "http://localhost:3020",
+    );
+  });
+
   it("is active only in a frame, with the parameter and an allowed designer", () => {
     expect(isDesignerPreview(framed("?designerPreview").win)).toBe(false);
     meta(
