@@ -7,6 +7,7 @@
  *   PUT    /api/files/<path>          { content, version? }  -> { path, version }   (no version: create)
  *   POST   /api/files/<path>?rename   { to }                 -> { path }
  *   DELETE /api/files/<path>          moves the file to '.trash'
+ *   GET    /api/pictures/<path>       a picture of the folder (logos), read only
  *
  * Only for the local machine: requests must name localhost as host (no DNS rebinding) and changes
  * need the header 'X-UShell-Designer' (a foreign page cannot send it without a CORS preflight,
@@ -72,12 +73,33 @@ function createApi(folder) {
   };
   return (req, res, next) => {
     const url = new URL(req.url || "/", "http://localhost");
-    if (url.pathname != "/api/files" && !url.pathname.startsWith("/api/files/"))
+    const pictures = url.pathname.startsWith("/api/pictures/");
+    if (
+      url.pathname != "/api/files" &&
+      !url.pathname.startsWith("/api/files/") &&
+      !pictures
+    )
       return next();
     (async () => {
       if (!localHosts.test(req.headers.host || ""))
         throw new StoreError(403, "Only for this machine.");
       const method = req.method || "GET";
+      if (pictures) {
+        if (method != "GET") throw new StoreError(405, "Not allowed.");
+        const picture = store.readPicture(
+          decodeURIComponent(url.pathname.slice("/api/pictures/".length)),
+        );
+        res.statusCode = 200;
+        res.setHeader("Content-Type", picture.type);
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        // an SVG opened on its own must not run scripts
+        res.setHeader(
+          "Content-Security-Policy",
+          "default-src 'none'; style-src 'unsafe-inline'",
+        );
+        return res.end(picture.content);
+      }
       if (method != "GET" && !req.headers["x-ushell-designer"])
         throw new StoreError(403, "Changes need the header X-UShell-Designer.");
       const relative = decodeURIComponent(

@@ -3,6 +3,7 @@ import {
   PortfolioDescription,
 } from "ushell-portfoliodescription";
 import { UShellCiDescription } from "ushell-common-components";
+import { DesignerDraft, overServed } from "./DesignerPreview";
 
 export interface LoadedPortfolio {
   portfolio: PortfolioDescription;
@@ -24,24 +25,39 @@ export class PortfolioLoader {
     return this._PortfolioUrl;
   }
 
-  /** Loads the portfolio ('default.portfolio' without name) and merges all its module descriptions. */
+  /**
+   * Loads the portfolio ('default.portfolio' without name) and merges all its module descriptions.
+   * draft (designer preview): portfolio and modules of the draft instead of loading them.
+   */
   static async loadModuleDescription(
     portfolioLocation: string,
     portfolioName: string | null,
+    draft?: DesignerDraft | null,
   ): Promise<LoadedPortfolio> {
     const name = portfolioName || "default.portfolio";
     this._PortfolioUrl = name;
 
-    const raw: any = await fetchJson(
-      this.combineUrl(portfolioLocation, name) + ".json",
-    );
-    const portfolio: PortfolioDescription = raw.portfolioDescriptionJson
-      ? JSON.parse(raw.portfolioDescriptionJson)
-      : raw;
+    const loadServed = async (): Promise<PortfolioDescription> => {
+      const raw: any = await fetchJson(
+        this.combineUrl(portfolioLocation, name) + ".json",
+      );
+      return raw.portfolioDescriptionJson
+        ? JSON.parse(raw.portfolioDescriptionJson)
+        : raw;
+    };
+    let portfolio: PortfolioDescription;
+    if (draft) {
+      // a new portfolio is not delivered yet
+      draft = overServed(draft, await loadServed().catch(() => null));
+      portfolio = draft.portfolio;
+    } else {
+      portfolio = await loadServed();
+    }
 
     const module = await PortfolioLoader.fillModuleDescriptions(
       portfolio,
       portfolioLocation,
+      draft?.modules,
     );
     return { portfolio, module };
   }
@@ -53,6 +69,8 @@ export class PortfolioLoader {
   static async fillModuleDescriptions(
     portfolio: PortfolioDescription,
     portfolioLocation: string,
+    /** module descriptions that are not loaded (designer preview), by their entry */
+    given?: { [moduleDescriptionUrl: string]: ModuleDescription },
   ): Promise<ModuleDescription> {
     const urls: string[] = portfolio.moduleDescriptionUrls || [];
     const finalPaths = urls.map((url) =>
@@ -61,7 +79,11 @@ export class PortfolioLoader {
         : this.getFullModuleUrl(portfolioLocation, url),
     );
     const moduleDescriptions: ModuleDescription[] = await Promise.all(
-      finalPaths.map((finalPath) => fetchJson(finalPath)),
+      finalPaths.map((finalPath, i) =>
+        given && given[urls[i]]
+          ? Promise.resolve(given[urls[i]])
+          : fetchJson(finalPath),
+      ),
     );
 
     const result: ModuleDescription = new ModuleDescription();
@@ -116,19 +138,26 @@ export class PortfolioLoader {
   static async loadCiDescription(
     portfolio: PortfolioDescription,
     portfolioLocation: string,
+    draft?: DesignerDraft | null,
   ): Promise<UShellCiDescription | null> {
+    if (draft && draft.ci !== undefined) return draft.ci;
     const ciUrl: string | null | undefined = portfolio.ciDescriptionUrl;
     if (!ciUrl || ciUrl.trim() === "") return null;
     try {
       const portfolioUrl: string = new URL(
-        this.combineUrl(portfolioLocation, this._PortfolioUrl || "default.portfolio") + ".json",
+        this.combineUrl(
+          portfolioLocation,
+          this._PortfolioUrl || "default.portfolio",
+        ) + ".json",
         window.location.href,
       ).href;
       const finalUrl: string = new URL(ciUrl, portfolioUrl).href;
       const ci: UShellCiDescription = await fetchJson(finalUrl);
       // logos are relative to the ci description itself
-      if (ci.logoUrlLight) ci.logoUrlLight = new URL(ci.logoUrlLight, finalUrl).href;
-      if (ci.logoUrlDark) ci.logoUrlDark = new URL(ci.logoUrlDark, finalUrl).href;
+      if (ci.logoUrlLight)
+        ci.logoUrlLight = new URL(ci.logoUrlLight, finalUrl).href;
+      if (ci.logoUrlDark)
+        ci.logoUrlDark = new URL(ci.logoUrlDark, finalUrl).href;
       return ci;
     } catch (err) {
       console.warn(`The CI description '${ciUrl}' could not be loaded`, err);

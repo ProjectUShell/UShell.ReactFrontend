@@ -27,6 +27,12 @@ import { WorkspaceManager } from "./workspace-handling/WorkspaceManager";
 import { PortfolioManager } from "./portfolio-handling/PortfolioManager";
 import { PortfolioBasedMenuService } from "./portfolio-handling/PortfolioBasedMenuService";
 import { PortfolioLoader } from "./portfolio-handling/PortfolioLoader";
+import {
+  ciForPreview,
+  DesignerDraft,
+  isDesignerPreview,
+  listenForDrafts,
+} from "./portfolio-handling/DesignerPreview";
 import { WidgetHost } from "./portfolio-handling/WidgetHost";
 import { TokenService } from "./authentication/TokenService";
 import { DatasourceManager } from "./datasource-handling/DatasourceManager";
@@ -82,8 +88,14 @@ const App = () => {
   const [reloadingDatastores, setReloadingDatastores] = useState(false);
   latest.current = { menu, portfolio, navigate };
 
+  // preview of the designer: portfolio, modules and CI come from the draft it sends
+  const [preview] = useState<boolean>(() => isDesignerPreview());
+  const [draft, setDraft] = useState<DesignerDraft | null>(null);
+  useEffect(() => (preview ? listenForDrafts(setDraft) : undefined), [preview]);
+
   // boot: portfolio + modules -> OAuth response -> datastores -> menu
   useEffect(() => {
+    if (preview && !draft) return;
     let cancelled = false;
     const portfolioLocation = pickPortfolioLocation();
     setBooted(false);
@@ -94,6 +106,7 @@ const App = () => {
         const loaded = await PortfolioLoader.loadModuleDescription(
           portfolioLocation,
           portfolio,
+          draft,
         );
         if (cancelled) return;
         PortfolioManager.SetPortfolioLocation(portfolioLocation);
@@ -101,9 +114,10 @@ const App = () => {
         const ci = await PortfolioLoader.loadCiDescription(
           loaded.portfolio,
           portfolioLocation,
+          draft,
         );
         if (cancelled) return;
-        setCiDescription(ci);
+        setCiDescription(preview ? ciForPreview(ci) : ci);
 
         if (portfolio && !searchParams.get("portfolio")) {
           searchParams.set("portfolio", portfolio);
@@ -154,7 +168,7 @@ const App = () => {
     };
     // the OAuth parameters are read once per portfolio (they are removed from the url afterwards)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [portfolio]);
+  }, [portfolio, draft]);
 
   // tokens written by the login iframe/popup (or another tab) arrive as storage events
   useEffect(() => {

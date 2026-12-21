@@ -3,8 +3,9 @@
 Editor for the JSON files of a U-Shell application: portfolios (`*.portfolio.json`), module
 descriptions (`module.json`, `*.module.json`) and CI descriptions (`*.ci.json`).
 
-Stage 1 of 4 (see `UShell.Docs/.agents/PROGRESS.md`, Z3): file list, JSON editor with check,
-create, rename, delete. Forms for portfolios and modules and the live preview follow.
+Stage 2 of 4 (see `UShell.Docs/.agents/PROGRESS.md`, Z3): file list, JSON editor with check,
+create, rename, delete; forms for portfolios and CI descriptions; live preview. The module editor
+follows.
 
 ## Start
 
@@ -27,6 +28,23 @@ is empty.
 - Saving keeps indentation, line ends and the final line break of the file ("Format" as well).
 - `DesignerStore` is the interface; `HttpDesignerStore` talks to the dev server,
   `MemoryDesignerStore` serves tests. A BFF can offer the same operations later.
+
+## Forms and preview
+
+- Portfolios and CI descriptions open in a form ("Form" / "JSON" switch above the editor). Both edit
+  the same text; properties the form does not know stay as they are. Fields the shell does not
+  evaluate say so.
+- The preview next to the editor is the real shell (`ushell-ts`, default `http://localhost:3000/`,
+  changeable with the gear button) with `?designerPreview`. It shows the unsaved state: portfolio,
+  module and CI descriptions of the folder that the file belongs to. Modules that are not in the
+  folder, data and module bundles come from the server as usual.
+- The server delivers a portfolio changed (it adds its sign-in, `depot` becomes `depot/module.json`):
+  the shell lays the draft over the delivered portfolio. A CI or module file that no portfolio uses is
+  shown in a portfolio of its own.
+- The shell accepts drafts only in a frame of an allowed designer (`<meta name="designerOrigins">`,
+  added by its dev server for `http://localhost:3020`; `--env designer=<origin>` for others). The
+  user's own look and template settings of the shell are ignored in the preview.
+- Logos in the folder are shown through `GET /api/pictures/<path>` (pictures only, read only).
 
 ## Checks
 

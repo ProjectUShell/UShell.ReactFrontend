@@ -30,6 +30,17 @@ class StoreError extends Error {
 }
 
 /** @param {string} relative */
+/** @type {{ [extension: string]: string }} */
+const pictureTypes = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+};
+
 function kindOf(relative) {
   const name = relative.split("/").pop() || "";
   if (name.endsWith(".portfolio.json")) return "portfolio";
@@ -48,14 +59,22 @@ function createFileStore(root) {
   const base = path.resolve(root);
 
   /** absolute path of a relative one; refuses everything outside the folder and non-JSON files */
-  function resolve(/** @type {string} */ relative) {
+  function resolve(
+    /** @type {string} */ relative,
+    /** @type {string[]} */ extensions = [".json"],
+  ) {
     if (typeof relative != "string" || !relative.trim())
       throw new StoreError(400, "No path.");
     const normalized = relative.replace(/\\/g, "/");
     if (normalized.split("/").some((p) => p == ".." || p == "" || p == "."))
       throw new StoreError(400, "Invalid path.");
-    if (!normalized.toLowerCase().endsWith(".json"))
-      throw new StoreError(400, "Only .json files can be edited.");
+    if (!extensions.some((x) => normalized.toLowerCase().endsWith(x)))
+      throw new StoreError(
+        400,
+        extensions.length == 1
+          ? "Only .json files can be edited."
+          : "Only pictures can be shown.",
+      );
     if (normalized.split("/").some((p) => skippedFolders.has(p)))
       throw new StoreError(400, "This folder cannot be edited.");
     const full = path.resolve(base, normalized);
@@ -109,6 +128,18 @@ function createFileStore(root) {
       content: content.toString("utf8"),
       version: versionOf(content),
     };
+  }
+
+  /**
+   * A picture of the folder (logos of CI descriptions), read only.
+   * @param {string} relative @returns {{ content: Buffer, type: string }}
+   */
+  function readPicture(relative) {
+    const full = resolve(relative, Object.keys(pictureTypes));
+    if (!fs.existsSync(full))
+      throw new StoreError(404, `'${relative}' does not exist.`);
+    const extension = path.extname(full).toLowerCase();
+    return { content: fs.readFileSync(full), type: pictureTypes[extension] };
   }
 
   /**
@@ -172,7 +203,7 @@ function createFileStore(root) {
     };
   }
 
-  return { root: base, list, read, write, rename, remove };
+  return { root: base, list, read, readPicture, write, rename, remove };
 }
 
 module.exports = { createFileStore, StoreError, kindOf, versionOf };

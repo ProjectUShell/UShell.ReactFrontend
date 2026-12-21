@@ -9,6 +9,7 @@
          so the built page must keep that exact markup (see minify options in webpack.config.js) -->
     <title>UShell (<%= htmlWebpackPlugin.options.versionLabel %>)</title>
     <base href="/"/>
+    <% if (htmlWebpackPlugin.options.designerOrigins) { %><meta name="designerOrigins" content="<%= htmlWebpackPlugin.options.designerOrigins %>" /><% } %>
     <% if (htmlWebpackPlugin.options.portfolioLocation) { %><meta name="portfolioLocation" content="<%= htmlWebpackPlugin.options.portfolioLocation %>" /><% } %>
   </head>
   <body>

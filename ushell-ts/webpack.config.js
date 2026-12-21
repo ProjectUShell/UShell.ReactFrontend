@@ -25,6 +25,11 @@ const deps = require("./package.json").dependencies;
  *                   ../../UShell.ModuleBase.JS         (ushell-modulebase)
  *                 Changes there are picked up by hot reload, no separate build or 'npm link' needed.
  *
+ *   designer=<origin>[,<origin>]
+ *                 Designers that may show the dev server as preview (see DesignerPreview.ts), default
+ *                 http://localhost:3020 (the ushell-designer); 'designer=none' switches it off.
+ *                 Production builds never allow it - a hosting would have to add the meta tag.
+ *
  *   moduleDev=<key>@<url>[,<key>@<url>]
  *                 Serve the UI bundle of a module ('/{key}/ui/...') from its own webpack dev server
  *                 instead of the BFF (hot reload while developing the module), e.g.
@@ -35,6 +40,10 @@ module.exports = (env = {}, argv = {}) => {
   const isProduction = argv.mode === "production";
   const bffUrl = env.bff || "http://localhost:5300";
   const useLocalLibs = !!env.localLibs;
+  const designerOrigins =
+    isDevServer && env.designer !== "none"
+      ? String(env.designer || "http://localhost:3020").split(",").join(" ")
+      : "";
   const moduleDevServers = parseModuleDevServers(env.moduleDev);
 
   const commonComponentsRoot = path.resolve(__dirname, "../../UShell.CommonComponents.JS");
@@ -133,6 +142,7 @@ module.exports = (env = {}, argv = {}) => {
         // production: no meta tag - the hosting inserts it, without hosting '<base>portfolio' is used
         portfolioLocation: isDevServer ? "/" : "",
         versionLabel: isDevServer ? "dev" : "{{currentVersion}}",
+        designerOrigins,
         // the hosting looks for the literal '<base href="/"/>': keep quotes and closing slashes
         minify: isProduction
           ? {

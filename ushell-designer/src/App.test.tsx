@@ -39,6 +39,19 @@ const show = async () => {
 const openFile = async (name: string) => {
   await show();
   fireEvent.click(await menu().findByRole("button", { name }));
+  await jsonView();
+};
+
+/** the JSON text of the open file (files with a form open in the form) */
+const jsonView = async () => {
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("tab", { name: "JSON" }) ??
+        screen.queryByRole("textbox", { name: /Content of/ }),
+    ).not.toBeNull(),
+  );
+  const tab = screen.queryByRole("tab", { name: "JSON" });
+  if (tab && tab.getAttribute("aria-selected") != "true") fireEvent.click(tab);
   await waitFor(() => expect(editor()).toBeInTheDocument());
 };
 
@@ -122,6 +135,7 @@ describe("designer", () => {
       target: { value: "Sales" },
     });
     fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+    await jsonView();
     await waitFor(() =>
       expect((editor() as HTMLTextAreaElement).value).toContain(
         '"applicationTitle": "Sales"',

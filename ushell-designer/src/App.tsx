@@ -10,7 +10,13 @@ import {
   NavMenuItem,
   showToast,
 } from "ushell-common-components";
+import CiForm from "./ci/CiForm";
 import FileEditor, { OpenFile } from "./files/FileEditor";
+import { emptyIndex, FolderIndex, loadFolderIndex } from "./model/folderIndex";
+import { objectOf, textOf } from "./model/jsonDocument";
+import PortfolioForm from "./portfolio/PortfolioForm";
+import { buildDraft, DesignerDraft } from "./preview/draft";
+import PreviewPane from "./preview/PreviewPane";
 import NewFileDialog from "./files/NewFileDialog";
 import RenameDialog from "./files/RenameDialog";
 import {
@@ -54,6 +60,13 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState<FileKind | null>(null);
   const [renaming, setRenaming] = useState(false);
+  const [index, setIndex] = useState<FolderIndex>(emptyIndex);
+  const [preview, setPreview] = useState<{
+    draft: DesignerDraft | null;
+    portfolioPath: string | null;
+    standIn: boolean;
+    problem: string | null;
+  }>({ draft: null, portfolioPath: null, standIn: false, problem: null });
   const [dark, setDark] = useState<boolean>(() => {
     const stored: string | null = localStorage.getItem(colorModeKey);
     return stored
@@ -80,6 +93,7 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
       setRoot(result.root);
       setFiles(result.files);
       setLoadError(null);
+      setIndex(await loadFolderIndex(store, result.files));
     } catch (e) {
       setLoadError(message(e));
     }
@@ -87,6 +101,40 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // the draft for the preview, after a short pause in typing
+  const previewKind: boolean =
+    !!file && ["portfolio", "ci", "module"].includes(file.kind);
+  useEffect(() => {
+    if (!file || !previewKind) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const built = await buildDraft(
+          file,
+          index,
+          store,
+          window.location.origin,
+        );
+        if (cancelled) return;
+        setPreview((p) =>
+          built
+            ? { ...built, problem: null }
+            : {
+                ...p,
+                problem:
+                  "The text is not valid: the preview shows the last valid state.",
+              },
+        );
+      } catch (e) {
+        if (!cancelled) setPreview((p) => ({ ...p, problem: message(e) }));
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [file?.path, file?.kind, file?.text, previewKind, index, store]);
 
   /** true when there is nothing to lose or the user gives it up */
   const mayLeave = async (): Promise<boolean> =>
@@ -246,6 +294,26 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
             }}
             onRename={() => setRenaming(true)}
             onDelete={remove}
+            form={formOf(
+              file,
+              index,
+              (text) => setFile({ ...file, text }),
+              (path) => open(path),
+            )}
+            preview={
+              previewKind ? (
+                <PreviewPane
+                  draft={preview.draft}
+                  portfolioPath={preview.portfolioPath}
+                  problem={preview.problem}
+                  note={
+                    preview.standIn
+                      ? "No portfolio of the folder uses this file: the preview shows it in a portfolio of its own."
+                      : undefined
+                  }
+                />
+              ) : undefined
+            }
           />
         ) : loadError ? (
           <EmptyState
@@ -297,6 +365,29 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
     </div>
   );
 };
+
+/** the form of a file, or undefined (JSON only) */
+function formOf(
+  file: OpenFile,
+  index: FolderIndex,
+  setText: (text: string) => void,
+  open: (path: string) => void,
+): React.ReactNode | undefined {
+  if (file.kind != "portfolio" && file.kind != "ci") return undefined;
+  const value = objectOf(file.text) ?? {};
+  const onChange = (v: object) => setText(textOf(v, file.saved));
+  return file.kind == "portfolio" ? (
+    <PortfolioForm
+      path={file.path}
+      value={value}
+      onChange={onChange}
+      index={index}
+      onOpen={open}
+    />
+  ) : (
+    <CiForm path={file.path} value={value} onChange={onChange} />
+  );
+}
 
 function kindOfPath(path: string): FileKind {
   const name: string = path.split("/").pop() ?? "";

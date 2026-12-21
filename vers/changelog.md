@@ -8,6 +8,8 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - New Feature: `ushell-designer` (stage 2): forms for portfolio (all properties, sign-in, application scopes) and CI description (template and look as pictures, color, logos), live preview of the shell next to the editor
+ - New Feature: preview mode of the shell for the designer (`?designerPreview` in a frame): takes the draft by message, only from origins named in `<meta name="designerOrigins">`; the dev server allows `http://localhost:3020` (`--env designer=` changes it, `none` switches it off), production builds never
  - New Feature: `ushell-designer` (stage 1): editor for portfolio, module and CI descriptions with a local file server - file list, JSON check, create, rename, delete into a trash folder, no overwriting of files changed meanwhile
  - New Feature: `template` and `templateOptions` of the CI description decide the structure of the page (menu on the left, menus at the top, areas as tabs)
  - Fix: a use case that opened another tab and then closed itself (e.g. `closeAfterSave` of a form) led to the first tab instead of the opened one

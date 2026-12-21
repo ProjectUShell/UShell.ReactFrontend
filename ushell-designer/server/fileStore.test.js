@@ -118,8 +118,14 @@ describe("api", () => {
         setHeader(k, v) {
           this.headers[k] = v;
         },
-        end(text) {
-          resolve({ status: this.statusCode, body: JSON.parse(text) });
+        end(content) {
+          resolve({
+            status: this.statusCode,
+            headers: this.headers,
+            body: Buffer.isBuffer(content)
+              ? content.toString("utf8")
+              : JSON.parse(content),
+          });
         },
       };
       api(req, res, () => resolve({ status: "next" }));
@@ -158,7 +164,7 @@ describe("api", () => {
       body: { content: "[]", version: "old" },
       headers: change,
     });
-    expect(stale).toEqual({
+    expect(stale).toMatchObject({
       status: 409,
       body: { error: "'n.json' was changed meanwhile." },
     });
@@ -175,6 +181,35 @@ describe("api", () => {
         .status,
     ).toBe(200);
     expect((await call(api, "GET", "/api/files/m.json")).status).toBe(404);
+  });
+
+  it("shows pictures of the folder, nothing else", async () => {
+    const api = createApi(folder);
+    fs.mkdirSync(path.join(folder, "img"));
+    fs.writeFileSync(path.join(folder, "img", "logo.svg"), "<svg/>");
+    const picture = await call(api, "GET", "/api/pictures/img/logo.svg");
+    expect(picture.status).toBe(200);
+    expect(picture.body).toBe("<svg/>");
+    expect(picture.headers["Content-Type"]).toBe("image/svg+xml");
+    expect(picture.headers["Content-Security-Policy"]).toContain(
+      "default-src 'none'",
+    );
+    expect(
+      (await call(api, "GET", "/api/pictures/example.portfolio.json")).status,
+    ).toBe(400);
+    expect((await call(api, "GET", "/api/pictures/..%2Fx.png")).status).toBe(
+      400,
+    );
+    expect(
+      (
+        await call(api, "PUT", "/api/pictures/img/logo.svg", {
+          headers: change,
+        })
+      ).status,
+    ).toBe(405);
+    expect((await call(api, "GET", "/api/pictures/img/none.png")).status).toBe(
+      404,
+    );
   });
 
   it("fills only an empty folder with the starter files", () => {
