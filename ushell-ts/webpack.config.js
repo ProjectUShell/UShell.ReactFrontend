@@ -1,6 +1,7 @@
 const path = require("path");
 const webpack = require("webpack");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
+const MinimizerPlugin = require("minimizer-webpack-plugin"); // comes with webpack
 const ModuleFederationPlugin = require("webpack/lib/container/ModuleFederationPlugin");
 const deps = require("./package.json").dependencies;
 
@@ -50,9 +51,10 @@ module.exports = (env = {}, argv = {}) => {
       ...(useLocalLibs ? { chunkFilename: "[name].[contenthash:8].js" } : {}),
     },
     devtool: isProduction ? false : "eval-cheap-module-source-map",
-    // index.html is minified by HtmlWebpackPlugin (keeping the markup the hosting rewrites);
-    // webpack's own html minifier (experiments.html) would strip the attribute quotes again
-    optimization: { minimizeOptions: { html: false } },
+    // terser instead of webpack's own minifiers (5.114): its JavaScript minifier breaks the bundle
+    // (empty page, no error), its html minifier would strip the attribute quotes of the index.html,
+    // which HtmlWebpackPlugin minifies keeping the markup the hosting rewrites
+    optimization: { minimizer: [new MinimizerPlugin({ minify: MinimizerPlugin.terserMinify })] },
     devServer: isDevServer
       ? {
           port: 3000,
