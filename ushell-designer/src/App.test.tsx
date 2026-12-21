@@ -167,4 +167,72 @@ describe("designer", () => {
       menu().queryByRole("button", { name: "sales/main.portfolio.json" }),
     ).toBeNull();
   });
+
+  it("undoes and redoes changes", async () => {
+    await openFile("a.ci.json");
+    fireEvent.change(editor(), { target: { value: '{ "look": "vivid" }' } });
+    expect(screen.getByRole("button", { name: "Redo" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect((editor() as HTMLTextAreaElement).value).toBe("{}");
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    // outside of text fields Ctrl+Y redoes
+    fireEvent.keyDown(document.body, { key: "y", ctrlKey: true });
+    expect((editor() as HTMLTextAreaElement).value).toBe('{ "look": "vivid" }');
+  });
+
+  it("creates a module from a template and shows the findings of the checks", async () => {
+    await show();
+    fireEvent.click(
+      within(screen.getByRole("banner")).getByRole("button", {
+        name: "New file",
+      }),
+    );
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "New file" }),
+    );
+    const kind = dialog.getAllByRole("combobox")[0];
+    fireEvent.keyDown(kind, { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: /^Module/ }));
+    const template = dialog.getAllByRole("combobox")[1];
+    fireEvent.keyDown(template, { key: "ArrowDown" });
+    fireEvent.click(
+      screen.getByRole("option", { name: /^Records of one entity/ }),
+    );
+    fireEvent.change(dialog.getByRole("textbox", { name: /Name/ }), {
+      target: { value: "Shop" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+    expect(await dialog.findByText("Enter the entity.")).toBeInTheDocument();
+    fireEvent.change(dialog.getByRole("textbox", { name: /Entity/ }), {
+      target: { value: "Customer" },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(store.content("Shop.module.json")).toContain(
+        '"widgetClass": "form"',
+      ),
+    );
+    // no findings for the template; a broken target is found and leads to the command
+    await screen.findByRole("tab", { name: /Commands/ });
+    expect(screen.queryByRole("list", { name: "Findings" })).toBeNull();
+    await jsonView();
+    const text = (editor() as HTMLTextAreaElement).value.replace(
+      '"targetUsecaseKey": "shop.CustomerForm"',
+      '"targetUsecaseKey": "shop.Gone"',
+    );
+    fireEvent.change(editor(), { target: { value: text } });
+    fireEvent.click(screen.getByRole("tab", { name: "Form" }));
+    const findings = within(
+      await screen.findByRole("list", { name: "Findings" }),
+    );
+    fireEvent.click(
+      findings.getAllByRole("button", {
+        name: /opens the use case 'shop.Gone'/,
+      })[0],
+    );
+    expect(
+      screen.getByRole("tab", { name: /Commands/, selected: true }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Key\*?$/)).toHaveValue("shop.open-customer");
+  });
 });

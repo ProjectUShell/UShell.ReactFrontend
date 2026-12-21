@@ -3,9 +3,9 @@
 Editor for the JSON files of a U-Shell application: portfolios (`*.portfolio.json`), module
 descriptions (`module.json`, `*.module.json`) and CI descriptions (`*.ci.json`).
 
-Stage 3 of 4 (see `UShell.Docs/.agents/PROGRESS.md`, Z3): file list, JSON editor with check,
-create, rename, delete; forms for portfolios, CI and module descriptions; live preview. Undo, checks
-and starting templates follow.
+Stages 1 to 4 of Z3 (see `UShell.Docs/.agents/PROGRESS.md`): file list, JSON editor with check,
+create (with starting templates), rename, delete; forms for portfolios, CI and module descriptions;
+live preview; undo and redo; checks.
 
 ## Start
 
@@ -64,6 +64,20 @@ is empty.
   load it itself, the stores need the sign-in of the shell); kept in this browser by store key. Or a
   schema file of the folder (Data tab). Typing other names is always possible.
 - "Show in the preview" on a workspace makes the preview go there.
+- "JSON" above a workspace, use case or command shows just that entry as JSON.
+
+## Undo, checks, templates
+
+- Undo and redo: buttons above the editor, Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) outside of text fields
+  (inside them the field undoes itself). Typing within a moment is one step; reverting and formatting
+  can be undone too. The history ends when another file is opened.
+- Checks above the form: errors (missing use cases, workspaces or commands, double keys, parameters a
+  standard module needs, files a portfolio names that are not in the folder) and warnings (use cases
+  nothing shows, unknown icons, workspaces neither in the module nor in the folder - perhaps delivered
+  by the server). A finding of a module leads to its place.
+- New files start from a template: modules empty, "Records of one entity" (table, form, double click
+  and "New" open the form) or "Master data (GuiFAD)"; portfolios empty or with the modules and CI of
+  the folder; CI descriptions classic, menu bar or areas.
 
 ## Checks
 

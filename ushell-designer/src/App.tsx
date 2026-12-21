@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   AppFrame,
   applyUShellTheme,
@@ -28,6 +34,9 @@ import {
   FileKind,
 } from "./store/DesignerStore";
 import { fileKinds, starterText } from "./store/fileKinds";
+import { templatesOf } from "./store/templates";
+import { checkModule, checkPortfolio, Problem } from "./checks/checks";
+import { ModuleTab } from "./module/context";
 import { checkJson, detectJsonFormat, formatJson } from "./store/jsonFormat";
 
 const colorModeKey = "ushell-designer-color-mode";
@@ -76,6 +85,47 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
     });
     setSchemaVersion((v) => v + 1);
   }, []);
+  // undo and redo of the open file: texts before the changes; typing within a moment is one step
+  const history = useRef<{
+    path: string | null;
+    past: string[];
+    future: string[];
+    at: number;
+  }>({ path: null, past: [], future: [], at: 0 });
+  if (history.current.path !== (file?.path ?? null))
+    history.current = { path: file?.path ?? null, past: [], future: [], at: 0 };
+  const edit = (text: string) => {
+    if (!file || text == file.text) return;
+    const h = history.current;
+    const now: number = Date.now();
+    if (now - h.at > 800 || !h.past.length) {
+      h.past.push(file.text);
+      if (h.past.length > 200) h.past.shift();
+    }
+    h.at = now;
+    h.future = [];
+    setFile({ ...file, text });
+  };
+  const undo = () => {
+    const h = history.current;
+    if (!file || !h.past.length) return;
+    h.future.push(file.text);
+    h.at = 0;
+    setFile({ ...file, text: h.past.pop()! });
+  };
+  const redo = () => {
+    const h = history.current;
+    if (!file || !h.future.length) return;
+    h.past.push(file.text);
+    h.at = 0;
+    setFile({ ...file, text: h.future.pop()! });
+  };
+  // a finding of the checks shows its place in the module editor
+  const [goRequest, setGoRequest] = useState<{
+    tab: ModuleTab;
+    key?: string;
+    n: number;
+  } | null>(null);
   const readFile = useCallback(
     async (path: string) => (await store.read(path)).content,
     [store],
@@ -206,10 +256,28 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
     }
   };
 
-  const create = async (kind: FileKind, path: string, name: string) => {
+  const create = async (
+    kind: FileKind,
+    path: string,
+    name: string,
+    start?: { template: string; entity: string },
+  ) => {
     if (!(await mayLeave())) return;
+    const template = templatesOf(kind).find((t) => t.id == start?.template);
     try {
-      await store.create(path, starterText(kind, name));
+      await store.create(
+        path,
+        template
+          ? formatJson(
+              template.build({
+                name,
+                path,
+                entity: start?.entity ?? "",
+                index,
+              }),
+            )
+          : starterText(kind, name),
+      );
       setCreating(null);
       await refresh();
       await open(path, false);
@@ -300,30 +368,36 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
           <FileEditor
             file={file}
             busy={busy}
-            onChange={(text) => setFile({ ...file, text })}
+            onChange={edit}
             onSave={save}
-            onRevert={() => setFile({ ...file, text: file.saved })}
+            onRevert={() => edit(file.saved)}
             onFormat={() => {
               const check = checkJson(file.text);
               if (check.ok)
-                setFile({
-                  ...file,
-                  text: formatJson(check.value, detectJsonFormat(file.saved)),
-                });
+                edit(formatJson(check.value, detectJsonFormat(file.saved)));
             }}
+            onUndo={history.current.past.length ? undo : undefined}
+            onRedo={history.current.future.length ? redo : undefined}
+            problems={problemsOf(file, index)}
+            onGo={
+              file.kind == "module"
+                ? (p) =>
+                    p.tab &&
+                    setGoRequest((g) => ({
+                      tab: p.tab!,
+                      key: p.key,
+                      n: (g?.n ?? 0) + 1,
+                    }))
+                : undefined
+            }
             onRename={() => setRenaming(true)}
             onDelete={remove}
-            form={formOf(
-              file,
-              index,
-              (text) => setFile({ ...file, text }),
-              (path) => open(path),
-              {
-                readFile,
-                schemaVersion,
-                showInPreview: (workspaceKey) => setShow({ workspaceKey }),
-              },
-            )}
+            form={formOf(file, index, edit, (path) => open(path), {
+              goRequest,
+              readFile,
+              schemaVersion,
+              showInPreview: (workspaceKey) => setShow({ workspaceKey }),
+            })}
             preview={
               previewKind ? (
                 <PreviewPane
@@ -399,6 +473,7 @@ function formOf(
   setText: (text: string) => void,
   open: (path: string) => void,
   module: {
+    goRequest: { tab: ModuleTab; key?: string; n: number } | null;
     readFile: (path: string) => Promise<string>;
     schemaVersion: number;
     showInPreview: (workspaceKey: string) => void;
@@ -430,6 +505,15 @@ function formOf(
   ) : (
     <CiForm path={file.path} value={value} onChange={onChange} />
   );
+}
+
+/** findings of the checks for a file (none while the text is no JSON object) */
+function problemsOf(file: OpenFile, index: FolderIndex): Problem[] {
+  const value = objectOf(file.text);
+  if (!value) return [];
+  if (file.kind == "module") return checkModule(value, index);
+  if (file.kind == "portfolio") return checkPortfolio(value, file.path, index);
+  return [];
 }
 
 function kindOfPath(path: string): FileKind {

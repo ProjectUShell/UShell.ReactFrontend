@@ -8,12 +8,7 @@ import { ModuleEditing, ModuleTab } from "./context";
 import DataEditor from "./DataEditor";
 import { listOf, placeOf, uniqueKey } from "./moduleModel";
 import Overview from "./Overview";
-import {
-  entitiesOf,
-  lookupOf,
-  ModuleSchema,
-  schemaOfModule,
-} from "./schemas";
+import { entitiesOf, lookupOf, ModuleSchema, schemaOfModule } from "./schemas";
 import UsecaseEditor, { newUsecase } from "./UsecaseEditor";
 import WorkspaceEditor, { newWorkspace } from "./WorkspaceEditor";
 
@@ -42,6 +37,8 @@ const ModuleForm: React.FC<{
   /** changes when the preview sent a schema */
   schemaVersion?: number;
   showInPreview?: (workspaceKey: string) => void;
+  /** show a place (from the checks); a new object shows it again */
+  goRequest?: { tab: ModuleTab; key?: string; n: number } | null;
 }> = ({
   path,
   value: module,
@@ -50,6 +47,7 @@ const ModuleForm: React.FC<{
   readFile,
   schemaVersion,
   showInPreview,
+  goRequest,
 }) => {
   const [tab, setTab] = useState<ModuleTab>("overview");
   const [selected, setSelected] = useState<{ [tab: string]: string | null }>(
@@ -94,6 +92,12 @@ const ModuleForm: React.FC<{
     setSelected((s) => ({ ...s, [t]: key }));
     setTab(t);
   };
+  useEffect(() => {
+    if (!goRequest) return;
+    if (goRequest.key !== undefined)
+      setSelected((s) => ({ ...s, [goRequest.tab]: goRequest.key! }));
+    setTab(goRequest.tab);
+  }, [goRequest]);
   const editing: ModuleEditing = {
     module,
     setModule: onChange,

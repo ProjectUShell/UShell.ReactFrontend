@@ -176,4 +176,20 @@ describe("module form", () => {
       "unitOfWork://selectedKeys.0",
     );
   });
+
+  it("shows the selected entry as JSON", () => {
+    const seen = vi.fn();
+    render(<Host seen={seen} />);
+    fireEvent.click(screen.getByRole("tab", { name: /Workspaces/ }));
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+    const json = screen.getByRole("textbox", { name: "Main as JSON" });
+    fireEvent.change(json, {
+      target: {
+        value: '{ "workspaceKey": "m.Main", "workspaceTitle": "Home" }',
+      },
+    });
+    expect(last(seen).workspaces[0].workspaceTitle).toBe("Home");
+    fireEvent.click(screen.getByRole("button", { name: "Form" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("Home");
+  });
 });

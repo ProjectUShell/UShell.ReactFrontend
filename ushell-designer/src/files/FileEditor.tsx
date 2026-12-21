@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Icon,
+  IconButton,
   PageHeader,
   SplitPane,
   Tabs,
@@ -11,6 +12,8 @@ import {
 import { FileKind } from "../store/DesignerStore";
 import { kindInfo } from "../store/fileKinds";
 import { checkJson, JsonCheck } from "../store/jsonFormat";
+import ChecksPanel from "../checks/ChecksPanel";
+import { Problem } from "../checks/checks";
 
 export interface OpenFile {
   path: string;
@@ -39,6 +42,12 @@ const FileEditor: React.FC<{
   form?: React.ReactNode;
   /** the preview next to the editor */
   preview?: React.ReactNode;
+  /** undefined: nothing to undo / redo */
+  onUndo?: () => void;
+  onRedo?: () => void;
+  /** findings of the checks */
+  problems?: Problem[];
+  onGo?: (problem: Problem) => void;
 }> = ({
   file,
   busy,
@@ -50,23 +59,41 @@ const FileEditor: React.FC<{
   onDelete,
   form,
   preview,
+  onUndo,
+  onRedo,
+  problems = [],
+  onGo,
 }) => {
   const [view, setView] = useState<"form" | "json">("form");
   const check: JsonCheck = checkJson(file.text);
   const dirty: boolean = file.text != file.saved;
   const canSave: boolean = dirty && check.ok && !busy;
 
-  // Ctrl+S saves (also while the focus is in the text)
+  // Ctrl+S saves (also while the focus is in the text); Ctrl+Z / Ctrl+Y undo and redo outside of
+  // text fields (inside them the field has its own undo)
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() == "s") {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key: string = e.key.toLowerCase();
+      if (key == "s") {
         e.preventDefault();
         if (canSave) onSave();
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.("input, textarea, [contenteditable='true']"))
+        return;
+      if (key == "z" && !e.shiftKey && onUndo) {
+        e.preventDefault();
+        onUndo();
+      } else if ((key == "y" || (key == "z" && e.shiftKey)) && onRedo) {
+        e.preventDefault();
+        onRedo();
       }
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [canSave, onSave]);
+  }, [canSave, onSave, onUndo, onRedo]);
 
   const name: string = file.path.split("/").pop() ?? file.path;
   const showForm: boolean = !!form && view == "form";
@@ -82,6 +109,9 @@ const FileEditor: React.FC<{
             ? "Fix it in the JSON view; the form shows the file again then."
             : "Saving is possible again when it is fixed."}
         </Alert>
+      )}
+      {check.ok && (
+        <ChecksPanel problems={problems} onGo={showForm ? onGo : undefined} />
       )}
       {showForm ? (
         check.ok && (
@@ -112,6 +142,18 @@ const FileEditor: React.FC<{
         }
         actions={
           <>
+            <IconButton
+              label="Undo"
+              icon={<Icon name="undo-2" />}
+              onClick={onUndo}
+              disabled={!onUndo}
+            />
+            <IconButton
+              label="Redo"
+              icon={<Icon name="redo-2" />}
+              onClick={onRedo}
+              disabled={!onRedo}
+            />
             <Button
               variant="subtle"
               icon={<Icon name="pencil" />}

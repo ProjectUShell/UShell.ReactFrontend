@@ -6,6 +6,7 @@ import {
   IconButton,
   TextInput,
 } from "ushell-common-components";
+import JsonField from "./JsonField";
 
 /**
  * A list of entries on the left, the selected entry on the right: workspaces, use cases, commands.
@@ -45,6 +46,8 @@ function ListEditor<T>({
 }) {
   const [ownSelected, setOwnSelected] = useState<number>(0);
   const [filter, setFilter] = useState("");
+  // the selected entry as JSON instead of the form
+  const [asJson, setAsJson] = useState(false);
   // a key from outside wins; when it is gone (renamed) the position stays
   const wanted: number =
     selected !== undefined && selected !== null
@@ -148,6 +151,15 @@ function ListEditor<T>({
               <Button
                 size="small"
                 variant="subtle"
+                icon={<Icon name={asJson ? "list" : "code"} />}
+                aria-pressed={asJson}
+                onClick={() => setAsJson(!asJson)}
+              >
+                {asJson ? "Form" : "JSON"}
+              </Button>
+              <Button
+                size="small"
+                variant="subtle"
                 icon={<Icon name="copy" />}
                 onClick={() => {
                   const copy: T = copyOf(current);
@@ -171,8 +183,27 @@ function ListEditor<T>({
                 Delete {itemName}
               </Button>
             </div>
-            {renderDetail(current, (changed) =>
-              onChange(items.map((x, i) => (i == index ? changed : x))),
+            {asJson ? (
+              <JsonField
+                label={`${labelOf(current) || keyOf(current) || itemName} as JSON`}
+                rows={20}
+                value={current}
+                onChange={(changed) => {
+                  if (
+                    changed &&
+                    typeof changed == "object" &&
+                    !Array.isArray(changed)
+                  )
+                    onChange(
+                      items.map((x, i) => (i == index ? (changed as T) : x)),
+                    );
+                }}
+                description="Changes count as soon as the text is valid JSON. Renaming the key here does not change references."
+              />
+            ) : (
+              renderDetail(current, (changed) =>
+                onChange(items.map((x, i) => (i == index ? changed : x))),
+              )
             )}
           </div>
         ) : (
