@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useReducer } from "react";
 import { useParams } from "react-router-dom";
 import { UsecaseState } from "ushell-modulebase";
 import { TabControl } from "ushell-common-components";
@@ -22,6 +22,14 @@ const Workspace: React.FC<{}> = () => {
     workspaceManager.trySetActiveMenuItem(workspaceKey || "");
   }, [workspaceManager, workspaceKey]);
 
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    workspaceManager.onTitleChangedMethod = rerender;
+    return () => {
+      workspaceManager.onTitleChangedMethod = undefined;
+    };
+  }, [workspaceManager]);
+
   if (!workspaceKey) {
     const homeWorkspaceKey: string =
       PortfolioManager.GetPortfolio().landingWorkspaceName;
@@ -33,12 +41,14 @@ const Workspace: React.FC<{}> = () => {
     }
     return workspaceManager.renderUsecase(staticUsecaseStates[0], {
       state: staticUsecaseStates[0],
-      widgetHost: new WidgetHost(),
+      widgetHost: new WidgetHost(staticUsecaseStates[0]),
     });
   }
 
-  const usecaseStates: UsecaseState[] =
-    workspaceManager.getUsecaseStates(workspaceKey);
+  // modals are shown above the workspace, not as a tab of it
+  const usecaseStates: UsecaseState[] = workspaceManager
+    .getUsecaseStates(workspaceKey)
+    .filter((ucs) => !workspaceManager.isModal(ucs));
 
   let activeUsecaseState: UsecaseState | undefined = usecaseStates.find(
     (ucs) => ucs.usecaseInstanceUid == usecaseId,
@@ -61,7 +71,7 @@ const Workspace: React.FC<{}> = () => {
   if (usecaseStates.length == 1) {
     return workspaceManager.renderUsecase(activeUsecaseState, {
       state: activeUsecaseState,
-      widgetHost: new WidgetHost(),
+      widgetHost: new WidgetHost(activeUsecaseState),
     });
   }
 
@@ -75,7 +85,13 @@ const Workspace: React.FC<{}> = () => {
       <TabControl
         tabItems={tabItems}
         initialActiveTabIndex={activeIndex}
-        onTabClose={(ti: TabItem) => workspaceManager.terminateUsecase(ti.tag)}
+        onTabClose={(ti: TabItem) => {
+          // closing another tab does not leave the shown one
+          const isShown: boolean =
+            ti.id == activeUsecaseState!.usecaseInstanceUid;
+          workspaceManager.terminateUsecase(ti.tag, isShown);
+          if (!isShown) rerender();
+        }}
         onTabChange={(ti: TabItem) => workspaceManager.enterUsecase(ti.tag)}
       ></TabControl>
     </div>

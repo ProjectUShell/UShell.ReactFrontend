@@ -196,6 +196,11 @@ const App = () => {
     };
   }, [booted, uiAuthenticated, tokenVersion]);
 
+  // the workspace can be there before its menu entry (after a reload or signing in)
+  useEffect(() => {
+    if (menu) PortfolioManager.GetWorkspaceManager().refreshActiveMenuItem();
+  }, [menu]);
+
   if (loginCallbackState !== "none") {
     return (
       <div className="h-screen w-screen flex items-center justify-center p-4 text-center">

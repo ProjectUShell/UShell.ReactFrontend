@@ -94,3 +94,18 @@ describe("WidgetHost events (F-21)", () => {
     expect(host.allignWidgetNavPanelLeft).toBe(true);
   });
 });
+
+describe("a WidgetHost bound to a use case (UB-01)", () => {
+  it("passes the current unit of work of the use case to the command", () => {
+    module.commands = [{ uniqueCommandKey: "open" }];
+    const state: any = { unitOfWork: { tenant: 1 } };
+    const host = new WidgetHost(state);
+    state.unitOfWork = { tenant: 2 };
+    host.fireEvent("open", { key: 5 });
+    expect(executeCommand).toHaveBeenCalledWith(
+      module.commands[0],
+      { key: 5 },
+      { tenant: 2 },
+    );
+  });
+});

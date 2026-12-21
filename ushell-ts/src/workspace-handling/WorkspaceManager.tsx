@@ -13,10 +13,15 @@ import { ArgumentMapper } from "../portfolio-handling/ArgumentMapper";
 import { PortfolioManager } from "../portfolio-handling/PortfolioManager";
 import {
   EntitySelection,
+  findStandardModule,
   GuifadFuse,
-  GuifadModule,
   Icon,
 } from "ushell-common-components";
+import {
+  instanceKeyOf,
+  isSameInstance,
+  UsecaseInstanceState,
+} from "./usecaseInstances";
 import { RemoteWidgetDescription } from "../federation/RemoteWidgetDescription";
 import FederatedComponentProxy from "../federation/_Molecules/FederatedComponentProxy";
 import PortfolioSelector from "../portfolio-handling/_Organisms/PortfolioSelector";
@@ -25,11 +30,9 @@ import LogonPage from "../authentication/Components/LogonPage";
 import { PortfolioLoader } from "../portfolio-handling/PortfolioLoader";
 import { Demo } from "../demo/Demo";
 import { DatasourceManager } from "../datasource-handling/DatasourceManager";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { EntitySchema } from "fusefx-modeldescription";
 import DebugWidget from "../demo/DebugWidget";
 import UsecaseWrapper from "./_Templates/UsecaseWrapper";
-const queryClient = new QueryClient();
 
 export class WorkspaceManager {
   startUsecase(
@@ -68,19 +71,31 @@ export class WorkspaceManager {
           sua.targetWorkspaceKey == workspaceKey,
       ) !== undefined;
 
-    const existingUsecaseState: UsecaseState | undefined =
+    const instanceKey: string = instanceKeyOf(uowData);
+    const existingUsecaseState: UsecaseInstanceState | undefined =
       currentUsecaseStates.find(
-        (ucs) =>
+        (ucs: UsecaseInstanceState) =>
           ucs.usecaseKey == usecaseKey &&
-          (isStatic || this.areEqual(ucs.unitOfWork, uowDefaults)),
+          (isStatic ||
+            isSameInstance(ucs, usecase, instanceKey, uowDefaults) ||
+            // states stored by former versions have no instanceKey
+            (ucs.instanceKey === undefined &&
+              this.areEqual(ucs.unitOfWork, uowDefaults))),
       );
     if (existingUsecaseState) {
-      existingUsecaseState.unitOfWork = uowDefaults;
-      this.updateUsecaseState(existingUsecaseState);
+      if (existingUsecaseState.instanceKey !== instanceKey) {
+        // other values: they win; a tab found by its singletonActionkey keeps the rest of its state
+        existingUsecaseState.unitOfWork = isStatic
+          ? uowDefaults
+          : { ...existingUsecaseState.unitOfWork, ...uowDefaults };
+        existingUsecaseState.instanceKey = instanceKey;
+        this.updateUsecaseState(existingUsecaseState);
+      }
       return this.enterUsecase(existingUsecaseState);
     }
 
-    const newUsecaseState: UsecaseState = {
+    const newUsecaseState: UsecaseInstanceState = {
+      instanceKey,
       fixed: false,
       parentWorkspaceKey: workspaceKey,
       title: usecase.title,
@@ -142,7 +157,17 @@ export class WorkspaceManager {
     this.setActiveMenuItemMethod(activeMenuItemId);
   }
 
+  private _shownWorkspaceKey: string | undefined = undefined;
+
+  /** marks the menu entry of the shown workspace again, e.g. when the menu was built */
+  refreshActiveMenuItem() {
+    if (this._shownWorkspaceKey) {
+      this.trySetActiveMenuItem(this._shownWorkspaceKey);
+    }
+  }
+
   trySetActiveMenuItem(workspaceKey: string) {
+    this._shownWorkspaceKey = workspaceKey;
     this.trySetActiveMenuItemMethod &&
       this.trySetActiveMenuItemMethod(workspaceKey);
   }
@@ -179,6 +204,24 @@ export class WorkspaceManager {
       return;
     }
     this.activateModalMethod(usecasState);
+  }
+
+  /** closes a tab or a modal; fixed use cases stay */
+  closeUsecase(usecaseState: UsecaseState): void {
+    if (usecaseState.fixed) return;
+    if (this.isModal(usecaseState)) this.terminateModal(usecaseState);
+    else this.terminateUsecase(usecaseState);
+  }
+
+  /** `iconName: "modal"` marks use cases that are shown as a modal */
+  isModal(usecaseState: UsecaseState): boolean {
+    //HACK
+    //TODO do this correctly
+    return (
+      PortfolioManager.GetModule().usecases.find(
+        (uc) => uc.usecaseKey == usecaseState.usecaseKey,
+      )?.iconName == "modal"
+    );
   }
 
   terminateModal(usecasState: UsecaseState) {
@@ -242,7 +285,10 @@ export class WorkspaceManager {
         tag: ucs,
         canClose: !ucs.fixed,
         renderMethod: () =>
-          this.renderUsecase(ucs, { state: ucs, widgetHost: new WidgetHost() }),
+          this.renderUsecase(ucs, {
+            state: ucs,
+            widgetHost: new WidgetHost(ucs),
+          }),
       };
     });
   }
@@ -308,7 +354,8 @@ export class WorkspaceManager {
     if (uowInitializationData) {
       ArgumentMapper.copyRecursive(uowInitializationData, uow);
     }
-    return {
+    const state: UsecaseInstanceState = {
+      instanceKey: instanceKeyOf(uowInitializationData),
       usecaseInstanceUid: uuidv4(),
       usecaseKey: useCase.usecaseKey,
       title: useCase.title,
@@ -316,6 +363,7 @@ export class WorkspaceManager {
       parentWorkspaceKey: parentWorkspaceKey,
       unitOfWork: uow,
     };
+    return state;
   }
 
   getUsecaseState(workspaceKey: string, id: string): UsecaseState | undefined {
@@ -457,7 +505,8 @@ export class WorkspaceManager {
             c.targetUsecaseKey!,
             uowData,
           );
-        if (navigated) {
+        // commands without menu entry (events, toolbar) leave the marked entry as it is
+        if (navigated && c.menuFolder !== "") {
           PortfolioManager.GetWorkspaceManager().setActiveMenuItem(
             c.uniqueCommandKey,
           );
@@ -498,13 +547,7 @@ export class WorkspaceManager {
   }
 
   enterUsecase(usecaseState: UsecaseState): boolean {
-    //HACK
-    //TODO do this correctly
-    const usecase: UsecaseDescription | undefined =
-      PortfolioManager.GetModule().usecases.find(
-        (uc) => uc.usecaseKey == usecaseState.usecaseKey,
-      );
-    if (usecase && usecase.iconName == "modal") {
+    if (this.isModal(usecaseState)) {
       this.activateModal(usecaseState);
       return false;
     }
@@ -518,7 +561,14 @@ export class WorkspaceManager {
     throw new Error("Method not implemented.");
   }
 
+  // widgets of a closed use case may still report their last state while they unmount
+  private _terminatedUsecases = new Set<string>();
+
+  /** set by the shown workspace: the title of a tab follows the unit of work */
+  onTitleChangedMethod: (() => void) | undefined = undefined;
+
   updateUsecaseState(changedState: UsecaseState) {
+    if (this._terminatedUsecases.has(changedState.usecaseInstanceUid)) return;
     const storedUsecaseStates: UsecaseState[] = this.getStoredUsecaseStates(
       changedState.parentWorkspaceKey,
     );
@@ -529,11 +579,17 @@ export class WorkspaceManager {
       console.error("no stored usecaseState", changedState.usecaseInstanceUid);
       return;
     }
+    const titleBefore: string = this.getTitleForUseCase(
+      storedUsecaseStates[storedUsecaseStateIndex],
+    );
     storedUsecaseStates[storedUsecaseStateIndex] = changedState;
     this.saveWorkspaceState(
       changedState.parentWorkspaceKey,
       storedUsecaseStates,
     );
+    if (this.getTitleForUseCase(changedState) != titleBefore) {
+      this.onTitleChangedMethod?.();
+    }
   }
 
   terminateUsecase(
@@ -548,6 +604,7 @@ export class WorkspaceManager {
     );
     // an unknown instance must not remove another one (splice(-1) removes the last element)
     if (indexOfUsecaseState >= 0) {
+      this._terminatedUsecases.add(usecaseState.usecaseInstanceUid);
       usecaseStates.splice(indexOfUsecaseState, 1);
       this.saveWorkspaceState(usecaseState.parentWorkspaceKey, usecaseStates);
     }
@@ -627,7 +684,20 @@ export class WorkspaceManager {
   renderWidget(usecaseDesc: UsecaseDescription, input: IWidget) {
     const widgetClass: string = usecaseDesc.widgetClass;
     const uow: any = input.state.unitOfWork;
-    if (widgetClass == "portfolioChooser") {
+    // tables, forms, guifad, ... of CommonComponents
+    const standardModule = findStandardModule(widgetClass);
+    if (standardModule) {
+      const StandardModule = standardModule.component;
+      return (
+        <StandardModule
+          key={input.state.usecaseInstanceUid}
+          widget={input}
+        ></StandardModule>
+      );
+    }
+    // widgets that belong to the shell; upper and lower case do not matter
+    const builtIn: string = widgetClass.toLowerCase();
+    if (builtIn == "portfoliochooser") {
       const portfolioLocation: string = PortfolioManager.GetPortfolioLocation();
       return (
         <PortfolioSelector
@@ -638,26 +708,10 @@ export class WorkspaceManager {
         ></PortfolioSelector>
       );
     }
-    if (widgetClass == "debug") {
+    if (builtIn == "debug") {
       return <DebugWidget widget={input}></DebugWidget>;
     }
-    if (widgetClass == "guifad") {
-      return (
-        <QueryClientProvider client={queryClient}>
-          <GuifadModule
-            widget={input}
-            // rootEntityName={uow.entityName}
-            // dataSourceManager={DatasourceManager.Instance()}
-            // enterRecord={(r, es) => this.tryStartGuifad(r, es)}
-            // record={uow?.record || undefined}
-            // layoutDescription={uow?.layoutDescription}
-          ></GuifadModule>
-        </QueryClientProvider>
-      );
-    }
-    if (widgetClass == "guifadFuse") {
-      const uow: any = input.state.unitOfWork;
-      const fuseUrl: string = uow.fuseUrl;
+    if (builtIn == "guifadfuse") {
       return (
         <GuifadFuse
           fuseUrl={uow.fuseUrl}
@@ -666,7 +720,7 @@ export class WorkspaceManager {
         ></GuifadFuse>
       );
     }
-    if (widgetClass == "scopeSelection") {
+    if (builtIn == "scopeselection") {
       const scopeDataSource = DatasourceManager.Instance().tryGetDataSource(
         uow.entityName,
       );
@@ -687,7 +741,7 @@ export class WorkspaceManager {
         ></EntitySelection>
       );
     }
-    if (widgetClass.toLowerCase() == "login") {
+    if (builtIn == "login") {
       return (
         <LogonPage
           tokenSourceUid={
@@ -697,7 +751,7 @@ export class WorkspaceManager {
         ></LogonPage>
       );
     }
-    if (widgetClass.toLocaleLowerCase() == "demo") {
+    if (builtIn == "demo") {
       return <Demo widget={input}></Demo>;
     }
     const remoteWidgetDesc: RemoteWidgetDescription | null =

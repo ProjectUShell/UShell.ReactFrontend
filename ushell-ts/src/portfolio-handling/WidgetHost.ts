@@ -24,8 +24,19 @@ export function resolveModuleUrl(
   return moduleBaseUrl.replace(/\/+$/, "") + "/" + url.replace(/^\/+/, "");
 }
 
-/** The shell side of the widget contract (ushell-modulebase IWidgetHost). */
+/**
+ * The shell side of the widget contract (ushell-modulebase IWidgetHost). Bound to the use case instance
+ * it belongs to: commands started by events can read the unit of work of that instance.
+ */
 export class WidgetHost implements IWidgetHost {
+  constructor(private readonly usecaseState?: UsecaseState) {}
+
+  /** closes the use case (tab or modal); fixed use cases stay */
+  closeUsecase(): void {
+    if (!this.usecaseState) return;
+    PortfolioManager.GetWorkspaceManager().closeUsecase(this.usecaseState);
+  }
+
   /**
    * A proxy for a service declared in a module description:
    * `services: [{ serviceName, providerClass: 'proxy', providerArguments: { url, tokenSourceUid } }]`.
@@ -168,7 +179,8 @@ export class WidgetHost implements IWidgetHost {
 
   /**
    * Notifies the subscribers of the event and executes the command with the same key
-   * (`uniqueCommandKey`), if there is one.
+   * (`uniqueCommandKey`), if there is one: `commandArgs://` are the args, `unitOfWork://` is the unit
+   * of work of the use case that fired the event.
    */
   fireEvent(name: string, args: object): void {
     const subscribers = eventSubscribers.get(name);
@@ -185,7 +197,11 @@ export class WidgetHost implements IWidgetHost {
         (c) => c.uniqueCommandKey == name,
       );
     if (command) {
-      PortfolioManager.GetWorkspaceManager().executeCommand(command, args, {});
+      PortfolioManager.GetWorkspaceManager().executeCommand(
+        command,
+        args,
+        this.usecaseState?.unitOfWork ?? {},
+      );
     } else if (!subscribers || subscribers.size == 0) {
       console.error(`Event '${name}': no command and no subscriber`);
     }

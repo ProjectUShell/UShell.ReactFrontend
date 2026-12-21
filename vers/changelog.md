@@ -8,6 +8,11 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - New Feature: the standard modules of CommonComponents (`table`, `form`, `guifad`) can be used as `widgetClass`; upper and lower case do not matter for built-in widgets
+ - New Feature: `singletonActionkey` of a use case decides which open tab is shown again; without it the values the use case was started with (changes of the widget no longer lead to a second tab)
+ - New Feature: `WidgetHost.closeUsecase()` closes the tab or modal of the widget
+ - Fix: commands started by `fireEvent` can read the unit of work of the use case (`unitOfWork://`)
+ - Fix: modals appeared as tab as well; the title of a tab follows the unit of work; closing an inactive tab keeps the shown one; the menu entry of the shown workspace is marked after a reload
  - New Feature: icons in the menu (`iconKey` of the commands) and in the tabs of a workspace (`iconName` of the usecase or workspace); names of the icon set of CommonComponents, of Font Awesome (`fa-user`) or PrimeIcons
  - Fix: the known values (labels of enums) of all datastores but the first were lost, their fields showed numbers
  - Fix: the production build showed an empty page (JavaScript minifier of webpack 5.114), it uses terser now

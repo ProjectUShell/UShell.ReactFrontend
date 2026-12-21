@@ -15,7 +15,12 @@ vi.mock("../portfolio-handling/PortfolioManager", () => ({
 
 import { WorkspaceManager } from "./WorkspaceManager";
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  module.usecases = [
+    { usecaseKey: "uc", title: "Task {id}", widgetClass: "debug" },
+  ];
+});
 
 function managerWithTwoUsecases() {
   const wm = new WorkspaceManager();
@@ -80,5 +85,99 @@ describe("WorkspaceManager", () => {
         unitOfWork: { id: 7 },
       } as any),
     ).toBe("Task 7");
+  });
+});
+
+describe("running use cases", () => {
+  const start = (wm: WorkspaceManager, uow: any) => {
+    wm.navigateMethod = () => {};
+    wm.startUsecase("ws", "uc", uow);
+    return wm.getUsecaseStates("ws");
+  };
+
+  it("shows the running tab when it is started with the same values again", () => {
+    const wm = new WorkspaceManager();
+    const [state] = start(wm, { recordKey: 5, layout: { a: 1, b: [2] } });
+    // the widget works on its unit of work
+    wm.updateUsecaseState({
+      ...state,
+      unitOfWork: { ...state.unitOfWork, viewState: { page: 3 } },
+    });
+    const states = start(wm, { layout: { b: [2], a: 1 }, recordKey: 5 });
+    expect(states).toHaveLength(1);
+    expect(states[0].unitOfWork.viewState).toEqual({ page: 3 });
+    expect(start(wm, { recordKey: 6 })).toHaveLength(2);
+  });
+
+  it("a form that created its record is not taken for the next new one", () => {
+    const wm = new WorkspaceManager();
+    const [state] = start(wm, {});
+    wm.updateUsecaseState({ ...state, unitOfWork: { recordKey: 7 } });
+    expect(start(wm, {})).toHaveLength(2);
+  });
+
+  it("singletonActionkey decides which tab is the same (UB-05)", () => {
+    module.usecases[0].singletonActionkey = "{entityName}/{recordKey}";
+    const wm = new WorkspaceManager();
+    start(wm, { entityName: "Person", recordKey: 5, recordLabel: "Old" });
+    let states = start(wm, {
+      entityName: "Person",
+      recordKey: 5,
+      recordLabel: "New",
+    });
+    expect(states).toHaveLength(1);
+    expect(states[0].unitOfWork.recordLabel).toBe("New");
+    // without a key there is nothing to compare: two new records are two tabs
+    start(wm, { entityName: "Person" });
+    states = start(wm, { entityName: "Person" });
+    expect(states).toHaveLength(3);
+    // one instance only, whatever it is started with
+    module.usecases[0].singletonActionkey = "{usecaseKey}";
+    expect(start(wm, { entityName: "Nation" })).toHaveLength(3);
+    // always a new one
+    module.usecases[0].singletonActionkey = "{uid}";
+    expect(start(wm, { entityName: "Nation" })).toHaveLength(4);
+  });
+
+  it("closes tabs, not fixed ones, and ignores their last state", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const wm = new WorkspaceManager();
+    const [state] = start(wm, { recordKey: 5 });
+    wm.closeUsecase({ ...state, fixed: true });
+    expect(wm.getUsecaseStates("ws")).toHaveLength(1);
+    wm.closeUsecase(state);
+    wm.updateUsecaseState(state);
+    expect(wm.getUsecaseStates("ws")).toHaveLength(0);
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+});
+
+describe("titles of tabs", () => {
+  it("follow the unit of work", () => {
+    const { wm } = managerWithTwoUsecases();
+    const changed = vi.fn();
+    wm.onTitleChangedMethod = changed;
+    const [state] = wm.getUsecaseStates("ws");
+    wm.updateUsecaseState({ ...state, unitOfWork: { id: 1, viewState: {} } });
+    expect(changed).not.toHaveBeenCalled();
+    wm.updateUsecaseState({ ...state, unitOfWork: { id: 9 } });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("renderWidget", () => {
+  const render = (widgetClass: string): any =>
+    new WorkspaceManager().renderWidget({ widgetClass } as any, {
+      state: { usecaseInstanceUid: "1", unitOfWork: {} } as any,
+      widgetHost: {} as any,
+    });
+
+  it("knows the standard modules of CommonComponents and the widgets of the shell", () => {
+    const table = render("Table");
+    expect(typeof table.type).toBe("function");
+    expect(table.key).toBe("1");
+    expect(render("guifad").props.widget).toBeTruthy();
+    expect(render("Debug").props.widget).toBeTruthy();
   });
 });

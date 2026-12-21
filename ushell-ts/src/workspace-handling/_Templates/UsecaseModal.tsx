@@ -20,7 +20,7 @@ const UsecaseModal: React.FC<{
       <div style={{ minWidth: "400px", minHeight: "400px" }}>
         {PortfolioManager.GetWorkspaceManager().renderUsecase(usecaseState, {
           state: usecaseState,
-          widgetHost: new WidgetHost(),
+          widgetHost: new WidgetHost(usecaseState),
         })}
       </div>
     </Modal>
