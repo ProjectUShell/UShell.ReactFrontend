@@ -19,6 +19,9 @@ Here you will find:
 
 
 
+Next to the shell (`ushell-ts`) lives the **U-Shell Designer** (`ushell-designer`): an editor for
+portfolios, module descriptions and CI descriptions (see its README).
+
 The Shell can be lauched in two different Modes:
 
 1) the 'default' Mode -> here the shell will load the Portfolio (where all the UseCases and Menu-Entries are defined) and render a Menu, a Tab-Bar and the active UseCases (as tabs).

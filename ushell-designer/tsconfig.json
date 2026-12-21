@@ -1,0 +1,20 @@
+{
+  // application (bundled by webpack/ts-loader) and its tests (vitest); type check: npm run typecheck
+  "include": ["src", "test", "vitest.config.mts"],
+  "exclude": ["dist", "node_modules"],
+  "compilerOptions": {
+    "target": "es2020",
+    "module": "esnext",
+    "lib": ["dom", "esnext"],
+    "jsx": "react",
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "sourceMap": true,
+    "strict": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": ["@testing-library/jest-dom/vitest"]
+  }
+}

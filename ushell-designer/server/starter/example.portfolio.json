@@ -1,0 +1,6 @@
+{
+  "applicationTitle": "Example",
+  "ciDescriptionUrl": "example.ci.json",
+  "landingWorkspaceName": "example.Start",
+  "moduleDescriptionUrls": ["example.module.json"]
+}

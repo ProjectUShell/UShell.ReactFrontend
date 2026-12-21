@@ -1,0 +1,8 @@
+{
+  "template": "areas",
+  "templateOptions": {
+    "breadcrumb": true,
+    "areaIcons": { "Example": "layout-grid" }
+  },
+  "look": "modern"
+}

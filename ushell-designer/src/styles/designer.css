@@ -1,0 +1,11 @@
+/*
+ * The stylesheet of the designer: Tailwind + the U-Shell theme of ushell-common-components.
+ * With '--env localLibs' webpack replaces this file by designer.local-libs.css.
+ */
+@import 'tailwindcss';
+@import 'ushell-common-components/dist/theme.css';
+@import 'ushell-common-components/dist/looks.css';
+@import 'ushell-common-components/dist/base.css';
+
+@source '../';
+@source '../../node_modules/ushell-common-components/dist';

@@ -1,0 +1,22 @@
+{
+  "moduleUid": "example",
+  "moduleTitle": "Example",
+  "moduleScopingKey": "",
+  "datastores": [],
+  "services": [],
+  "workspaces": [
+    { "workspaceKey": "example.Start", "workspaceTitle": "Start", "workspaceAppearance": "default" }
+  ],
+  "usecases": [],
+  "staticUsecaseAssignments": [],
+  "commands": [
+    {
+      "uniqueCommandKey": "example.nav-start",
+      "commandType": "activate-workspace",
+      "label": "Start",
+      "iconKey": "house",
+      "menuFolder": "Example",
+      "targetWorkspaceKey": "example.Start"
+    }
+  ]
+}

@@ -247,3 +247,5 @@ ModelManifest.xml
 /(Vendor)/NuGet/
 .vscode/settings.json
 ushell-ts/dist/
+ushell-designer/dist/
+ushell-designer/workspace/

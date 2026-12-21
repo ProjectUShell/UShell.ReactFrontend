@@ -8,6 +8,7 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - New Feature: `ushell-designer` (stage 1): editor for portfolio, module and CI descriptions with a local file server - file list, JSON check, create, rename, delete into a trash folder, no overwriting of files changed meanwhile
  - New Feature: `template` and `templateOptions` of the CI description decide the structure of the page (menu on the left, menus at the top, areas as tabs)
  - Fix: a use case that opened another tab and then closed itself (e.g. `closeAfterSave` of a form) led to the first tab instead of the opened one
  - Fix: changed `unitOfWorkDefaults` of a module description did not reach users who had opened the use case before; values the user or the widget changed stay; fixed use cases stored by a former version take over all current values once

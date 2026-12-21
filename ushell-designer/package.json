@@ -1,0 +1,41 @@
+{
+  "name": "ushell-designer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Designer for U-Shell portfolio and module descriptions",
+  "scripts": {
+    "start": "webpack serve --open --mode development --env localLibs",
+    "start:packages": "webpack serve --open --mode development",
+    "build": "webpack --mode production",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "author": "Rafael Weschle",
+  "license": "MIT",
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "css-loader": "^7.1.5",
+    "html-webpack-plugin": "^5.6.8",
+    "jsdom": "^31.3.0",
+    "postcss": "^8.5.35",
+    "postcss-loader": "^8.2.2",
+    "style-loader": "^4.0.0",
+    "tailwindcss": "^4.3.5",
+    "ts-loader": "^9.6.2",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2",
+    "webpack": "^5.114.1",
+    "webpack-cli": "^7.3.3",
+    "webpack-dev-server": "^6.4.1"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "ushell-common-components": "^2.0.0"
+  }
+}

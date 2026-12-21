@@ -1,0 +1,309 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AppFrame,
+  applyUShellTheme,
+  Button,
+  confirmDialog,
+  EmptyState,
+  Icon,
+  IconButton,
+  NavMenuItem,
+  showToast,
+} from "ushell-common-components";
+import FileEditor, { OpenFile } from "./files/FileEditor";
+import NewFileDialog from "./files/NewFileDialog";
+import RenameDialog from "./files/RenameDialog";
+import {
+  DesignerFileInfo,
+  DesignerStore,
+  DesignerStoreError,
+  FileKind,
+} from "./store/DesignerStore";
+import { fileKinds, starterText } from "./store/fileKinds";
+import { checkJson, detectJsonFormat, formatJson } from "./store/jsonFormat";
+
+const colorModeKey = "ushell-designer-color-mode";
+
+const message = (e: unknown): string =>
+  e instanceof DesignerStoreError || e instanceof Error ? e.message : String(e);
+
+/** the files of the folder, by kind */
+function menuOf(files: DesignerFileInfo[], dirtyPath?: string): NavMenuItem[] {
+  return fileKinds
+    .map((k) => ({
+      id: "kind:" + k.kind,
+      label: k.label,
+      icon: <Icon name={k.icon} size={16} />,
+      selectable: false,
+      children: files
+        .filter((f) => f.kind == k.kind)
+        .map((f) => ({
+          id: f.path,
+          label: f.path,
+          badge: f.path == dirtyPath ? "unsaved" : undefined,
+        })),
+    }))
+    .filter((k) => k.children.length > 0);
+}
+
+const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
+  const [root, setRoot] = useState("");
+  const [files, setFiles] = useState<DesignerFileInfo[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [file, setFile] = useState<OpenFile | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState<FileKind | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [dark, setDark] = useState<boolean>(() => {
+    const stored: string | null = localStorage.getItem(colorModeKey);
+    return stored
+      ? stored == "dark"
+      : !!window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  });
+
+  useEffect(() => {
+    applyUShellTheme({ look: "business", colorMode: dark ? "dark" : "light" });
+  }, [dark]);
+
+  const dirty: boolean = !!file && file.text != file.saved;
+  // the browser asks before closing a page with unsaved changes
+  useEffect(() => {
+    if (!dirty) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [dirty]);
+
+  const refresh = useCallback(async () => {
+    try {
+      const result = await store.list();
+      setRoot(result.root);
+      setFiles(result.files);
+      setLoadError(null);
+    } catch (e) {
+      setLoadError(message(e));
+    }
+  }, [store]);
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  /** true when there is nothing to lose or the user gives it up */
+  const mayLeave = async (): Promise<boolean> =>
+    !dirty ||
+    (await confirmDialog({
+      title: "Discard the changes?",
+      message: `The changes to '${file!.path}' are not saved.`,
+      confirmLabel: "Discard",
+      danger: true,
+    }));
+
+  const open = async (path: string, ask: boolean = true) => {
+    if (path == file?.path && ask) return;
+    if (ask && !(await mayLeave())) return;
+    try {
+      const read = await store.read(path);
+      setFile({
+        path,
+        kind: files?.find((f) => f.path == path)?.kind ?? kindOfPath(path),
+        version: read.version,
+        saved: read.content,
+        text: read.content,
+      });
+    } catch (e) {
+      showToast({ level: "danger", message: message(e) });
+      refresh();
+    }
+  };
+
+  const save = async () => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const result = await store.save(file.path, file.text, file.version);
+      setFile({ ...file, version: result.version, saved: file.text });
+      showToast({ level: "success", message: `'${file.path}' saved.` });
+      refresh();
+    } catch (e) {
+      if (e instanceof DesignerStoreError && e.isConflict) {
+        const reload: boolean = await confirmDialog({
+          title: "Changed outside the designer",
+          message: `'${file.path}' was changed or deleted by another program since it was opened. Load it again? Your changes are lost.`,
+          confirmLabel: "Load again",
+          danger: true,
+        });
+        if (reload) await open(file.path, false);
+      } else showToast({ level: "danger", message: message(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const create = async (kind: FileKind, path: string, name: string) => {
+    if (!(await mayLeave())) return;
+    try {
+      await store.create(path, starterText(kind, name));
+      setCreating(null);
+      await refresh();
+      await open(path, false);
+    } catch (e) {
+      showToast({ level: "danger", message: message(e) });
+    }
+  };
+
+  const rename = async (to: string) => {
+    if (!file) return;
+    try {
+      await store.rename(file.path, to);
+      setRenaming(false);
+      setFile({ ...file, path: to, kind: kindOfPath(to) });
+      refresh();
+    } catch (e) {
+      showToast({ level: "danger", message: message(e) });
+    }
+  };
+
+  const remove = async () => {
+    if (!file) return;
+    const ok: boolean = await confirmDialog({
+      title: `Delete '${file.path}'?`,
+      message:
+        "The file moves into the folder .trash of the folder; from there it can be restored.",
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await store.remove(file.path);
+      setFile(null);
+      refresh();
+    } catch (e) {
+      showToast({ level: "danger", message: message(e) });
+    }
+  };
+
+  const menu: NavMenuItem[] = useMemo(
+    () => menuOf(files ?? [], dirty ? file?.path : undefined),
+    [files, dirty, file?.path],
+  );
+  const paths: string[] = (files ?? []).map((f) => f.path);
+
+  return (
+    <div className="h-screen w-screen">
+      <AppFrame
+        template="classic"
+        title={
+          <span className="flex items-center gap-2">
+            <Icon name="layout-dashboard" size={18} />
+            U-Shell Designer
+          </span>
+        }
+        menu={menu}
+        value={file?.path ?? null}
+        onSelect={(id) => open(id)}
+        actions={
+          <>
+            <Button
+              variant="primary"
+              size="small"
+              icon={<Icon name="plus" />}
+              onClick={() => setCreating("portfolio")}
+            >
+              New file
+            </Button>
+            <IconButton
+              label="Reload the list"
+              icon={<Icon name="refresh-cw" />}
+              onClick={refresh}
+            />
+            <IconButton
+              label={dark ? "Light mode" : "Dark mode"}
+              icon={<Icon name={dark ? "sun" : "moon"} />}
+              onClick={() => {
+                localStorage.setItem(colorModeKey, dark ? "light" : "dark");
+                setDark(!dark);
+              }}
+            />
+          </>
+        }
+        footer={root ? <span title={root}>Folder: {root}</span> : undefined}
+        scroll={!file}
+      >
+        {file ? (
+          <FileEditor
+            file={file}
+            busy={busy}
+            onChange={(text) => setFile({ ...file, text })}
+            onSave={save}
+            onRevert={() => setFile({ ...file, text: file.saved })}
+            onFormat={() => {
+              const check = checkJson(file.text);
+              if (check.ok)
+                setFile({
+                  ...file,
+                  text: formatJson(check.value, detectJsonFormat(file.saved)),
+                });
+            }}
+            onRename={() => setRenaming(true)}
+            onDelete={remove}
+          />
+        ) : loadError ? (
+          <EmptyState
+            kind="error"
+            title="The files cannot be read"
+            description={loadError}
+            actions={<Button onClick={refresh}>Try again</Button>}
+          />
+        ) : files && files.length == 0 ? (
+          <EmptyState
+            title="No files yet"
+            description={`The folder ${root} has no JSON files.`}
+            actions={
+              <Button
+                variant="primary"
+                onClick={() => setCreating("portfolio")}
+              >
+                Create a portfolio
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            title="Choose a file"
+            description="Portfolios, modules and CI descriptions of the folder are in the menu."
+            actions={
+              <Button onClick={() => setCreating("portfolio")}>New file</Button>
+            }
+          />
+        )}
+      </AppFrame>
+      {creating && (
+        <NewFileDialog
+          open
+          existing={paths}
+          initialKind={creating}
+          onCreate={create}
+          onClose={() => setCreating(null)}
+        />
+      )}
+      {renaming && file && (
+        <RenameDialog
+          path={file.path}
+          existing={paths}
+          onRename={rename}
+          onClose={() => setRenaming(false)}
+        />
+      )}
+    </div>
+  );
+};
+
+function kindOfPath(path: string): FileKind {
+  const name: string = path.split("/").pop() ?? "";
+  if (name.endsWith(".portfolio.json")) return "portfolio";
+  if (name.endsWith(".ci.json")) return "ci";
+  if (name == "module.json" || name.endsWith(".module.json")) return "module";
+  return "json";
+}
+
+export default App;

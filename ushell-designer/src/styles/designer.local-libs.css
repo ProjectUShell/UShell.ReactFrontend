@@ -1,0 +1,8 @@
+/* see designer.css - variant for '--env localLibs' (sources of the sibling repository) */
+@import 'tailwindcss';
+@import '../../../../UShell.CommonComponents.JS/src/styles/theme.css';
+@import '../../../../UShell.CommonComponents.JS/src/styles/looks.css';
+@import '../../../../UShell.CommonComponents.JS/src/styles/base.css';
+
+@source '../';
+@source '../../../../UShell.CommonComponents.JS/src';
