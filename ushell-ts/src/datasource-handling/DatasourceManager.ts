@@ -107,6 +107,7 @@ export class DatasourceManager implements IDataSourceManager {
       this._SchemaRoot = { ...sr };
       this._SchemaRoot.entities = [...sr.entities];
       this._SchemaRoot.relations = [...sr.relations];
+      this._SchemaRoot.knownValueRanges = [...(sr.knownValueRanges ?? [])];
       return;
     }
 
@@ -130,6 +131,12 @@ export class DatasourceManager implements IDataSourceManager {
       if (!existing) {
         this._SchemaRoot?.relations.push(relation);
       }
+    });
+
+    // labels of enums; without them the entities of all stores but the first show numbers
+    const ranges = this._SchemaRoot.knownValueRanges;
+    (sr.knownValueRanges ?? []).forEach((range) => {
+      if (!ranges.some((r) => r.name == range.name)) ranges.push(range);
     });
   }
 

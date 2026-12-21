@@ -8,6 +8,7 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - Fix: the known values (labels of enums) of all datastores but the first were lost, their fields showed numbers
  - Fix: the production build showed an empty page (JavaScript minifier of webpack 5.114), it uses terser now
  - New Feature: loads the product CI description of the portfolio (`ciDescriptionUrl`, relative to the portfolio json; look, primary color, density, default color mode, user customizing allowed, logos) and passes it to the shell layout
  - Shell stylesheet imports the theme values `looks.css` of CommonComponents
