@@ -348,6 +348,20 @@ export class WorkspaceManager {
       this.getLocaleStorageKey(workspaceKey),
       JSON.stringify(usecaseStates),
     );
+    this._usecaseStateListeners.forEach((listener) => listener());
+  }
+
+  private _usecaseStateListeners: Set<() => void> = new Set();
+
+  /**
+   * Called whenever use cases are opened, changed or closed (e.g. the count in the top bar).
+   * @returns stops listening
+   */
+  onUsecaseStatesChanged(listener: () => void): () => void {
+    this._usecaseStateListeners.add(listener);
+    return () => {
+      this._usecaseStateListeners.delete(listener);
+    };
   }
 
   private _UsecaseStatesByWorkspaceId: { [key: string]: UsecaseState[] } = {};

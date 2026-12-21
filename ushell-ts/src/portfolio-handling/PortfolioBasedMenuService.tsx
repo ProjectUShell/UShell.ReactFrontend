@@ -8,15 +8,13 @@ import {
 import { PortfolioManager } from "./PortfolioManager";
 import { MenuBuilder } from "./MenuBuilder";
 import {
+  OpenUsecaseCount,
   UsecaseInstanceDropdownButton,
   UsecaseInstanceDropdownContent,
 } from "../workspace-handling/_Molecules/UsecaseInstanceDropdown";
 import { TokenService } from "../authentication/TokenService";
 import { DatasourceManager } from "../datasource-handling/DatasourceManager";
 import AppScopeDropdown from "./_Molecules/AppScopeDropdown";
-import UserCircleIcon from "./_Icons/UserCircleIcon";
-import UserPlusIcon from "./_Icons/UserPlusIcon";
-import UserMinusIcon from "./_Icons/UserMinusIcon";
 
 export class PortfolioBasedMenuService {
   public static buildMenuFromModule(): ShellMenu {
@@ -50,6 +48,12 @@ export class PortfolioBasedMenuService {
         ></UsecaseInstanceDropdownContent>
       ),
       id: "UsecaseInstanceDropdown",
+      label: "Open use cases",
+      badge: (
+        <OpenUsecaseCount
+          workspaceManager={PortfolioManager.GetWorkspaceManager()}
+        ></OpenUsecaseCount>
+      ),
     });
   }
 
@@ -99,64 +103,51 @@ export class PortfolioBasedMenuService {
     }
   }
 
+  /** the signed-in user for the avatar menu of the top bar */
   private static appendAuthItem(result1: ShellMenu) {
     const authInfo: {
       primaryUiTokenSourceUid: string | null;
       isAuthenticated: Boolean;
     } = TokenService.getUiAuthenticatedInfo();
-    if (authInfo.primaryUiTokenSourceUid) {
-      const tokenAndContent = TokenService.getTokenAndContentSync(
-        authInfo.primaryUiTokenSourceUid,
-      );
-
-      result1.topBarItems?.unshift({
-        icon: <UserCircleIcon size={1.2}></UserCircleIcon>,
-        dropdown: (
-          <div
-            className=" bg-menu dark:bg-menuDark flex flex-col border
-           border-contentBorder dark:border-contentBorderDark"
-          >
-            {authInfo.isAuthenticated ? (
-              <>
-                <p className="font-semibold m-4">
-                  Signed in as {(tokenAndContent?.content as any)?.sub || ""}
-                </p>
-                <button
-                  className="flex gap-2 items-center align-middle p-3
-                  shadow border-t border-contentBorder dark:border-contentBorderDark
-                   bg-content dark:bg-contentDark hover:bg-contentHover dark:hover:bg-contentHoverDark"
-                  onClick={() => {
-                    TokenService.deleteToken(authInfo.primaryUiTokenSourceUid!);
-                    PortfolioManager.GetInstance().deleteAppScopeCache();
-                    PortfolioManager.GetWorkspaceManager().navigateSafe("/");
-                  }}
-                >
-                  <UserMinusIcon size={1.8}></UserMinusIcon>
-                  <p>Sign out</p>
-                </button>
-              </>
-            ) : (
-              <>
-                <p className="font-semibold m-4">You are not signed in</p>
-                <button
-                  className="flex gap-2 items-center align-middle p-3
-                  shadow border-t border-contentBorder dark:border-contentBorderDark
-                   bg-content dark:bg-contentDark hover:bg-contentHover dark:hover:bg-contentHoverDark"
-                  onClick={() =>
-                    PortfolioManager.GetWorkspaceManager().navigateSafe(
-                      "/login",
-                    )
-                  }
-                >
-                  <UserPlusIcon size={1.8}></UserPlusIcon>
-                  <p>Sign in</p>
-                </button>
-              </>
-            )}
-          </div>
-        ),
-        id: "Logoff",
-      });
+    if (!authInfo.primaryUiTokenSourceUid) return;
+    const uid: string = authInfo.primaryUiTokenSourceUid;
+    if (!authInfo.isAuthenticated) {
+      result1.user = {
+        signedIn: false,
+        onSignIn: () =>
+          PortfolioManager.GetWorkspaceManager().navigateSafe("/login"),
+      };
+      return;
     }
+    const claims: any = TokenService.getTokenAndContentSync(uid)?.content ?? {};
+    result1.user = {
+      signedIn: true,
+      ...userNameOf(claims),
+      onSignOut: () => {
+        TokenService.deleteToken(uid);
+        PortfolioManager.GetInstance().deleteAppScopeCache();
+        PortfolioManager.GetWorkspaceManager().navigateSafe("/");
+      },
+    };
   }
+}
+
+/** name and second line of a user from the claims of the token (names first, ids last) */
+export function userNameOf(claims: any): { name?: string; detail?: string } {
+  const text = (v: any): string | undefined =>
+    typeof v == "string" && v.trim() != "" ? v.trim() : undefined;
+  const fullName: string | undefined =
+    text(claims?.name) ??
+    text([claims?.given_name, claims?.family_name].filter(Boolean).join(" "));
+  const login: string | undefined =
+    text(claims?.preferred_username) ??
+    text(claims?.unique_name) ??
+    text(claims?.upn) ??
+    text(claims?.email);
+  const sub: string | undefined = text(claims?.sub);
+  // a bare id is no name: the menu says 'Signed in' and shows the id below
+  const name: string | undefined = fullName ?? login;
+  const detail: string | undefined =
+    fullName && login ? login : sub != name ? sub : undefined;
+  return { name, detail };
 }
