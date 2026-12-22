@@ -11,6 +11,7 @@ import {
   standardModules,
 } from "ushell-common-components";
 import { NotByShell, Section, SelectField, TextField } from "../forms/fields";
+import IconField from "../forms/IconField";
 import JsonField from "../forms/JsonField";
 import { JsonObject, optional, withValue } from "../model/jsonDocument";
 import { ModuleEditing } from "./context";
@@ -155,7 +156,7 @@ const UsecaseEditor: React.FC<{
             onChange={(v) => set("title", v)}
             description="Title of the tab, may contain {placeholders} of the unit of work."
           />
-          <TextField
+          <IconField
             label="Icon"
             value={u.iconName}
             onChange={(v) => set("iconName", optional(v))}

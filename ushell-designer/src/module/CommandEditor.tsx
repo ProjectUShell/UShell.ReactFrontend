@@ -8,6 +8,7 @@ import {
   SelectField,
   TextField,
 } from "../forms/fields";
+import IconField from "../forms/IconField";
 import JsonField from "../forms/JsonField";
 import { workspaceKeys } from "../model/folderIndex";
 import { JsonObject, optional, withValue } from "../model/jsonDocument";
@@ -163,7 +164,7 @@ const CommandEditor: React.FC<{
             options={typeOptions}
             onChange={(v) => set("commandType", v ?? undefined)}
           />
-          <TextField
+          <IconField
             label="Icon"
             value={c.iconKey}
             onChange={(v) => set("iconKey", optional(v))}
@@ -413,7 +414,7 @@ const CommandEditor: React.FC<{
             value={c.WarningToConfirm}
             onChange={(v) => set("WarningToConfirm", optional(v))}
           />
-          <TextField
+          <IconField
             label="Icon when checked"
             value={c.iconKeyChecked}
             onChange={(v) => set("iconKeyChecked", optional(v))}

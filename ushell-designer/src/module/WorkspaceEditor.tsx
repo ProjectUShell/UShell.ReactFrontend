@@ -1,6 +1,7 @@
 import React from "react";
 import { Button, Icon, IconButton, Select } from "ushell-common-components";
 import { ListField, Section, SelectField, TextField } from "../forms/fields";
+import IconField from "../forms/IconField";
 import JsonField from "../forms/JsonField";
 import { JsonObject, optional, withValue } from "../model/jsonDocument";
 import { ModuleEditing } from "./context";
@@ -66,7 +67,7 @@ const WorkspaceEditor: React.FC<{
             value={w.workspaceTitle}
             onChange={(v) => set("workspaceTitle", v)}
           />
-          <TextField
+          <IconField
             label="Icon"
             value={w.iconName}
             onChange={(v) => set("iconName", optional(v))}

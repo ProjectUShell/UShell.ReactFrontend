@@ -8,6 +8,7 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - New Feature: `ushell-designer` icon fields (workspaces, use cases, commands) show the icon and offer a searchable choice of all icons of the shell (by group, own registered ones too); unknown names are marked
  - Fix: `ushell-ts` runs `navigate` commands: `routerLink` is a path of the shell or an address of another site (new tab); lists of path parts (older Angular form) are joined; before, the shell always went to `//`
  - Fix: `ushell-designer` edits the `routerLink` of navigate commands as text ("Address", JSON only for older lists) and reports navigate commands without address; the uid in the module overview stands on the line of the other fields
  - New Feature: `ushell-designer` shows in the sign-in of a portfolio the token sources the server adds (told by the preview, without secrets: message `ushell-preview-sign-in`), warns about client secrets and signing keys in the portfolio and offers the issue mode `OAUTH_IMPLICIT_FLOW`
