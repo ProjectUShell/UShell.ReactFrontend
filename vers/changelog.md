@@ -8,6 +8,7 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - Fix: `ushell-ts` sign-in: with one way to sign in the sign-in page of the server is shown right away (no extra button), with several a choice first; "Sign in" of the user menu opens it in a dialog, a page that needs a signed-in user shows it on the page; after signing in the start page with the full menu follows (before, the shell stayed on `/login`)
  - New Feature: `ushell-designer` (stage 4): undo and redo (buttons, Ctrl+Z / Ctrl+Y outside of text fields), checks of modules and portfolios (missing targets, double keys, missing parameters, unknown icons, use cases nothing shows) leading to the place, JSON view of a single entry, starting templates for new modules (records of an entity, master data), portfolios (with the modules of the folder) and CI descriptions
  - Fix: `ushell-designer`: the JSON switch showed no icon (unknown icon name); a test reports unknown icon names
  - New Feature: `ushell-designer` (stage 3): module editor - workspaces with their static use cases, use cases with the parameter forms of the standard modules (layouts, events, toolbar), all command fields with the place (menu, toolbar of a use case, top bar, not shown) and dynamic values, data stores, data sources, services, an overview where each use case lands; renaming a key follows all references

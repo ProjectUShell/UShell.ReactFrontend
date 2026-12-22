@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import "./styles/shell.css";
 import {
@@ -36,6 +36,9 @@ import {
 import { WidgetHost } from "./portfolio-handling/WidgetHost";
 import { TokenService } from "./authentication/TokenService";
 import { DatasourceManager } from "./datasource-handling/DatasourceManager";
+import SignInDialog from "./authentication/Components/SignInDialog";
+import { startPopupSignIn } from "./authentication/Components/SignInPanel";
+import { onSignInRequest, signInOptions } from "./authentication/signIn";
 import { pickPortfolioLocation } from "./basePath";
 
 const DEFAULT_LOGO = "ushell-whitebg.png";
@@ -52,6 +55,7 @@ interface LatestAppValues {
 
 const App = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const headless: boolean = searchParams.get("headless") != null;
 
@@ -69,6 +73,10 @@ const App = () => {
     useState<UsecaseState | null>(null);
   // bumped when a token changes in another document (login iframe/popup, other tab)
   const [tokenVersion, setTokenVersion] = useState(0);
+  // the sign-in dialog of the user menu (the uid: its popup window was opened by the click)
+  const [signIn, setSignIn] = useState<{ popupStartedFor?: string } | null>(
+    null,
+  );
   // the shell menu reads the active item from the local storage while rendering
   const [, setMenuStateVersion] = useState(0);
 
@@ -219,6 +227,41 @@ const App = () => {
     };
   }, [booted, uiAuthenticated, tokenVersion]);
 
+  // "Sign in" of the user menu: one way that opens a window of its own starts it right away (the
+  // browser allows popups only within the click), else the dialog shows the sign-in page
+  useEffect(
+    () =>
+      onSignInRequest(() => {
+        const options = signInOptions();
+        if (options.length == 1 && options[0].popup) {
+          startPopupSignIn(options[0], latest.current.portfolio);
+          setSignIn({ popupStartedFor: options[0].tokenSourceUid });
+        } else {
+          setSignIn({});
+        }
+      }),
+    [],
+  );
+
+  // signed in: the start page with the menu of the signed-in user (a page that asked for the
+  // sign-in itself stays)
+  const onSignedIn = () => {
+    setSignIn(null);
+    setTokenVersion((v) => v + 1);
+    PortfolioManager.GetWorkspaceManager().navigateSafe(
+      portfolio ? "/?portfolio=" + encodeURIComponent(portfolio) : "/",
+    );
+  };
+  const onLoginRoute: boolean = /\/login\/?$/.test(location.pathname);
+  useEffect(() => {
+    if (uiAuthenticated && onLoginRoute) {
+      navigate(
+        portfolio ? "/?portfolio=" + encodeURIComponent(portfolio) : "/",
+        { replace: true },
+      );
+    }
+  }, [uiAuthenticated, onLoginRoute, portfolio, navigate]);
+
   // the workspace can be there before its menu entry (after a reload or signing in)
   useEffect(() => {
     if (menu) PortfolioManager.GetWorkspaceManager().refreshActiveMenuItem();
@@ -314,6 +357,13 @@ const App = () => {
       ciDescription={ciDescription}
     >
       {workspace}
+      <SignInDialog
+        open={!!signIn && !uiAuthenticated}
+        portfolio={portfolio}
+        popupStartedFor={signIn?.popupStartedFor}
+        onClose={() => setSignIn(null)}
+        onSignedIn={onSignedIn}
+      />
       {modalUsecaseState && (
         <UsecaseModal
           usecaseState={modalUsecaseState}

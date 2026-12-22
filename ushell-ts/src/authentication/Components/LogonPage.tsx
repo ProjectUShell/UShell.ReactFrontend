@@ -1,45 +1,36 @@
-import React from "react";
+import React, { useEffect } from "react";
+import { Card } from "ushell-common-components";
 
 import { PortfolioManager } from "../../portfolio-handling/PortfolioManager";
-import PopupLoginButton from "./PopupLoginButton";
-import IFrameLoginButton from "./IFrameLoginButton";
-import { getRedirectUri } from "../../basePath";
+import { registerInlineSignIn } from "../signIn";
+import SignInPanel from "./SignInPanel";
 
+/**
+ * Shown instead of a page that needs a signed-in user (and for the route '/login'): the sign-in
+ * right on the page. When the token has arrived, the shell shows the page (see App).
+ */
 const LogonPage: React.FC<{
-  tokenSourceUid: string;
+  /** @deprecated not used: all primary UI token sources of the portfolio are offered */
+  tokenSourceUid?: string;
   portfolio: string | null;
 }> = ({ portfolio }) => {
-  const redirectUri: string = getRedirectUri();
-  const tokenSources: string[] =
-    PortfolioManager.GetPortfolio().authenticatedAccess
-      ?.primaryUiTokenSources ?? [];
+  // the "Sign in" of the user menu need not open a second sign-in
+  useEffect(() => registerInlineSignIn(), []);
+  const title: string | undefined =
+    PortfolioManager.GetPortfolio()?.applicationTitle;
 
   return (
-    <div className="m-auto bg-bg8 dark:bg-bg8dark p-8 rounded-lg flex flex-col gap-2">
-      {tokenSources.length == 0 && <div>No sign-in is configured.</div>}
-      {tokenSources.map((ts) => {
-        const tokenConfig = PortfolioManager.tryGetAuthTokenConfig(ts);
-        if (!tokenConfig) {
-          return <div key={ts}>No token configuration for source {ts}.</div>;
+    <div className="flex-1 flex items-start justify-center p-4 sm:pt-12 overflow-auto">
+      <Card
+        className="w-[min(36rem,100%)]"
+        variant="elevated"
+        title="Sign in"
+        description={
+          title ? `Sign in to continue to ${title}.` : "Sign in to continue."
         }
-        return tokenConfig.authEndpointRejectsIframe ? (
-          <PopupLoginButton
-            key={ts}
-            tokenConfig={tokenConfig}
-            tokenSourceUid={ts}
-            redirectUri={redirectUri}
-            portfolio={portfolio}
-          ></PopupLoginButton>
-        ) : (
-          <IFrameLoginButton
-            key={ts}
-            tokenConfig={tokenConfig}
-            tokenSourceUid={ts}
-            redirectUri={redirectUri}
-            portfolio={portfolio}
-          ></IFrameLoginButton>
-        );
-      })}
+      >
+        <SignInPanel portfolio={portfolio} />
+      </Card>
     </div>
   );
 };

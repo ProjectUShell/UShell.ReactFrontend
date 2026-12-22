@@ -13,6 +13,7 @@ import {
   UsecaseInstanceDropdownContent,
 } from "../workspace-handling/_Molecules/UsecaseInstanceDropdown";
 import { TokenService } from "../authentication/TokenService";
+import { requestSignIn } from "../authentication/signIn";
 import { DatasourceManager } from "../datasource-handling/DatasourceManager";
 import AppScopeDropdown from "./_Molecules/AppScopeDropdown";
 
@@ -114,8 +115,12 @@ export class PortfolioBasedMenuService {
     if (!authInfo.isAuthenticated) {
       result1.user = {
         signedIn: false,
-        onSignIn: () =>
-          PortfolioManager.GetWorkspaceManager().navigateSafe("/login"),
+        // the shell opens its sign-in dialog; without the shell (tests) the sign-in page
+        onSignIn: () => {
+          if (!requestSignIn()) {
+            PortfolioManager.GetWorkspaceManager().navigateSafe("/login");
+          }
+        },
       };
       return;
     }
