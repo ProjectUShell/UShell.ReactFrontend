@@ -150,4 +150,28 @@ describe("checks", () => {
       "The token source 'j' contains a signing key: every browser can read the portfolio. Keep it on the server.",
     ]);
   });
+
+  it("find navigate commands without address", () => {
+    const module = (routerLink: unknown) => ({
+      moduleUid: "U",
+      commands: [
+        {
+          uniqueCommandKey: "go",
+          commandType: "navigate",
+          menuFolder: "",
+          routerLink,
+        },
+      ],
+    });
+    const errors = (routerLink: unknown) =>
+      checkModule(module(routerLink), noIndex)
+        .filter((p) => p.level == "error")
+        .map((p) => p.message);
+    expect(errors(undefined)).toEqual([
+      "The command 'go' names no address to go to.",
+    ]);
+    expect(errors(" ")).toHaveLength(1);
+    expect(errors("/depot.Customers")).toEqual([]);
+    expect(errors(["/", "x"])).toEqual([]);
+  });
 });

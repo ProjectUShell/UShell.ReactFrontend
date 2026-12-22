@@ -342,12 +342,23 @@ const CommandEditor: React.FC<{
 
       {c.commandType == "navigate" && (
         <Section title="Target">
-          <JsonField
-            label="Router link"
-            value={c.routerLink}
-            onChange={(v) => set("routerLink", v)}
-            note={<NotByShell />}
-          />
+          {c.routerLink == null || typeof c.routerLink == "string" ? (
+            <TextField
+              label="Address"
+              value={c.routerLink}
+              onChange={(v) => set("routerLink", optional(v))}
+              monospace
+              placeholder="/depot.Customers"
+              description="A page of the shell (/depot.Customers, depot.Customers/12) or another site (https://...), which opens in a new tab."
+            />
+          ) : (
+            <JsonField
+              label="Router link"
+              value={c.routerLink}
+              onChange={(v) => set("routerLink", v)}
+              description="An older form (list of path parts as in Angular); the shell joins the parts to a path. A text replaces it."
+            />
+          )}
         </Section>
       )}
 

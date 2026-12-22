@@ -40,8 +40,14 @@ const initial: JsonObject = {
   datasources: [],
 };
 
-function Host({ seen }: { seen: (v: JsonObject) => void }) {
-  const [value, setValue] = useState(initial);
+function Host({
+  seen,
+  start = initial,
+}: {
+  seen: (v: JsonObject) => void;
+  start?: JsonObject;
+}) {
+  const [value, setValue] = useState(start);
   return (
     <ModuleForm
       path="m/module.json"
@@ -191,5 +197,34 @@ describe("module form", () => {
     expect(last(seen).workspaces[0].workspaceTitle).toBe("Home");
     fireEvent.click(screen.getByRole("button", { name: "Form" }));
     expect(screen.getByLabelText("Title")).toHaveValue("Home");
+  });
+
+  it("edits the address of a navigate command as text, older lists as JSON", () => {
+    const seen = vi.fn();
+    const navigate = (routerLink: unknown) => ({
+      ...initial,
+      commands: [
+        {
+          uniqueCommandKey: "m.go",
+          label: "Go",
+          commandType: "navigate",
+          routerLink,
+        },
+      ],
+    });
+    const { unmount } = render(
+      <Host seen={seen} start={navigate(undefined)} />,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: /Commands/ }));
+    fireEvent.change(screen.getByLabelText("Address"), {
+      target: { value: "/m.Main" },
+    });
+    expect(last(seen).commands[0].routerLink).toBe("/m.Main");
+    unmount();
+
+    render(<Host seen={seen} start={navigate(["/", "m.Main"])} />);
+    fireEvent.click(screen.getByRole("tab", { name: /Commands/ }));
+    expect(screen.queryByLabelText("Address")).toBeNull();
+    expect(screen.getByRole("textbox", { name: /Router link/ })).toBeTruthy();
   });
 });

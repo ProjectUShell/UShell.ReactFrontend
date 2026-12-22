@@ -55,7 +55,7 @@ const Overview: React.FC<{ editing: ModuleEditing }> = ({ editing }) => {
             monospace
             description="Short name, usually the start of all keys (depot.Customers)."
           />
-          <div className="flex items-end gap-2">
+          <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <TextField
                 label="Uid"
@@ -65,7 +65,9 @@ const Overview: React.FC<{ editing: ModuleEditing }> = ({ editing }) => {
               />
             </div>
             {!module.moduleUid && (
+              // on the line of the input (below the label)
               <Button
+                className="mt-6"
                 size="small"
                 onClick={() =>
                   set("moduleUid", crypto.randomUUID().toUpperCase())

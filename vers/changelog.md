@@ -8,6 +8,8 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - Fix: `ushell-ts` runs `navigate` commands: `routerLink` is a path of the shell or an address of another site (new tab); lists of path parts (older Angular form) are joined; before, the shell always went to `//`
+ - Fix: `ushell-designer` edits the `routerLink` of navigate commands as text ("Address", JSON only for older lists) and reports navigate commands without address; the uid in the module overview stands on the line of the other fields
  - New Feature: `ushell-designer` shows in the sign-in of a portfolio the token sources the server adds (told by the preview, without secrets: message `ushell-preview-sign-in`), warns about client secrets and signing keys in the portfolio and offers the issue mode `OAUTH_IMPLICIT_FLOW`
  - Fix: `ushell-ts` sign-in: with one way to sign in the sign-in page of the server is shown right away (no extra button), with several a choice first; "Sign in" of the user menu opens it in a dialog, a page that needs a signed-in user shows it on the page; after signing in the start page with the full menu follows (before, the shell stayed on `/login`)
  - New Feature: `ushell-designer` (stage 4): undo and redo (buttons, Ctrl+Z / Ctrl+Y outside of text fields), checks of modules and portfolios (missing targets, double keys, missing parameters, unknown icons, use cases nothing shows) leading to the place, JSON view of a single entry, starting templates for new modules (records of an entity, master data), portfolios (with the modules of the folder) and CI descriptions

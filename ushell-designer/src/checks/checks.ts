@@ -157,6 +157,14 @@ export function checkModule(module: JsonObject, index: FolderIndex): Problem[] {
     }
     if (c.commandType == "switch-scope" && !c.targetScopeKey)
       at(`The command '${c.uniqueCommandKey}' names no application scope.`);
+    if (
+      c.commandType == "navigate" &&
+      !(
+        (typeof c.routerLink == "string" && c.routerLink.trim()) ||
+        (Array.isArray(c.routerLink) && c.routerLink.length)
+      )
+    )
+      at(`The command '${c.uniqueCommandKey}' names no address to go to.`);
     if (c.menuFolder == "TopBar" && !c.iconKey)
       warning(
         `The command '${c.uniqueCommandKey}' is in the top bar without icon: it is not visible.`,

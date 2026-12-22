@@ -77,6 +77,32 @@ describe("WorkspaceManager", () => {
     error.mockRestore();
   });
 
+  it("navigate commands follow their router link", () => {
+    const wm = new WorkspaceManager();
+    const navigated: string[] = [];
+    wm.navigateMethod = (url) => navigated.push(url);
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const run = (routerLink: unknown) =>
+      wm.executeCommand(
+        { uniqueCommandKey: "n", commandType: "navigate", routerLink } as any,
+        null,
+        {},
+      );
+    run("depot.Customers");
+    run("https://example.com");
+    run("javascript:alert(1)");
+    expect(navigated).toEqual(["/depot.Customers"]);
+    expect(open).toHaveBeenCalledWith(
+      "https://example.com",
+      "_blank",
+      "noopener,noreferrer",
+    );
+    expect(error).toHaveBeenCalledTimes(1);
+    open.mockRestore();
+    error.mockRestore();
+  });
+
   it("resolves placeholders of usecase titles from the unit of work", () => {
     const wm = new WorkspaceManager();
     expect(

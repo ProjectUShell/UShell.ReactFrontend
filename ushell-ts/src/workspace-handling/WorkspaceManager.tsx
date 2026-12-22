@@ -35,6 +35,7 @@ import { DatasourceManager } from "../datasource-handling/DatasourceManager";
 import { EntitySchema } from "fusefx-modeldescription";
 import DebugWidget from "../demo/DebugWidget";
 import UsecaseWrapper from "./_Templates/UsecaseWrapper";
+import { routerTargetOf } from "../portfolio-handling/routerLink";
 
 export class WorkspaceManager {
   startUsecase(
@@ -559,7 +560,16 @@ export class WorkspaceManager {
         return;
       }
       case "navigate": {
-        this.navigateSafe("//");
+        const target = routerTargetOf(c.routerLink);
+        if (!target) {
+          console.error("navigate: no valid routerLink", c.routerLink);
+          return;
+        }
+        if (target.kind == "external") {
+          window.open(target.url, "_blank", "noopener,noreferrer");
+        } else {
+          this.navigateSafe(target.path);
+        }
         return;
       }
       case "switch-scope": {
