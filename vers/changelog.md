@@ -8,6 +8,8 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - New Feature: the widget `portfolioChooser` is the standard module `portfolio-chooser` of the CommonComponents; `PortfolioSelector` is deprecated and hands over to its `PortfolioChooser`
+ - Fix: `?portfolio=x.portfolio.json` (the file name of the portfolio index) loaded `x.portfolio.json.json`
  - New Feature: `ushell-designer` runs below a path of a host (production build with relative asset paths; file and picture interface next to the page), e.g. the DemoApp at `/designer/`
  - New Feature: `ushell-ts` dev server allows the designer of the DemoApp (`http://localhost:5300`) as preview origin by default
  - New Feature: `ushell-designer` icon fields (workspaces, use cases, commands) show the icon and offer a searchable choice of all icons of the shell (by group, own registered ones too); unknown names are marked

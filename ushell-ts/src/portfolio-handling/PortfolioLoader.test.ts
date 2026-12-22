@@ -61,6 +61,15 @@ describe("PortfolioLoader.loadModuleDescription", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("accepts the file name of the portfolio index ('demo.json' = 'demo')", async () => {
+    const { portfolio } = await PortfolioLoader.loadModuleDescription(
+      "http://host/portfolio",
+      "empty.json",
+    );
+    expect(portfolio.moduleDescriptionUrls).toEqual([]);
+    expect(PortfolioLoader.GetPortfolioUrl()).toBe("empty");
+  });
+
   it("merges all modules in the declared order; usecases and services know their module folder", async () => {
     const { module } = await PortfolioLoader.loadModuleDescription(
       "http://host/portfolio",

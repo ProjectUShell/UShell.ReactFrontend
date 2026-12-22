@@ -38,7 +38,8 @@ export class PortfolioLoader {
     portfolioName: string | null,
     draft?: DesignerDraft | null,
   ): Promise<LoadedPortfolio> {
-    const name = portfolioName || "default.portfolio";
+    // '?portfolio=sales.portfolio.json' (the file of the index) means 'sales.portfolio' as well
+    const name = (portfolioName || "default.portfolio").replace(/\.json$/i, "");
     this._PortfolioUrl = name;
 
     const loadServed = async (): Promise<PortfolioDescription> => {
