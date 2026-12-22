@@ -19,6 +19,9 @@ const { createApi, prepareFolder } = require("./server/api");
  *   localLibs       TypeScript sources and theme of ../../UShell.CommonComponents.JS
  *
  * The files are read and written by the dev server itself (server/api.js), only for this machine.
+ *
+ *   npm run build            production build in dist/, runs at the root or below a path of a host
+ *                            (the DemoApp serves it at /designer/ with the same file interface)
  */
 module.exports = (env = {}, argv = {}) => {
   const isDevServer = !!env.WEBPACK_SERVE;
@@ -34,7 +37,8 @@ module.exports = (env = {}, argv = {}) => {
     entry: "./src/index.tsx",
     output: {
       path: path.resolve(__dirname, "dist"),
-      publicPath: "/",
+      // the build also runs below a path of a host (e.g. the DemoApp: /designer/)
+      publicPath: isDevServer ? "/" : "auto",
       clean: true,
     },
     devtool: isProduction ? false : "eval-cheap-module-source-map",

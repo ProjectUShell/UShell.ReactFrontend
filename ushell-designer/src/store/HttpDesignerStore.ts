@@ -4,10 +4,18 @@ import {
   DesignerStore,
   DesignerStoreError,
 } from "./DesignerStore";
+import { apiUrl } from "./apiBase";
 
-/** the file store of the dev server (server/api.js) */
+/**
+ * The file store of the designer server: the dev server (server/api.js) or a host that serves the
+ * designer (e.g. the DemoApp below '/designer/'). baseUrl: address of 'api/files' (default: next to
+ * the page).
+ */
 export class HttpDesignerStore implements DesignerStore {
-  constructor(private baseUrl: string = "") {}
+  private baseUrl: string;
+  constructor(baseUrl?: string) {
+    this.baseUrl = baseUrl ?? apiUrl("api/files");
+  }
 
   private async call<T>(
     method: string,
@@ -17,7 +25,6 @@ export class HttpDesignerStore implements DesignerStore {
   ): Promise<T> {
     const url =
       this.baseUrl +
-      "/api/files" +
       (path ? "/" + path.split("/").map(encodeURIComponent).join("/") : "") +
       query;
     let response: Response;

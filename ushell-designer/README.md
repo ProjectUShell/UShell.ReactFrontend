@@ -12,11 +12,16 @@ live preview; undo and redo; checks.
 ```
 npm install --no-save <ushell-common-components-2.0.0.tgz> <ushell-modulebase-1.1.0.tgz>   # until 2.0.0 is published
 npm start                                   # http://localhost:3020, CommonComponents from ../../UShell.CommonComponents.JS
-npm start -- --env folder=../../UShell.DemoApp/dotnet/src/DemoApp.Host   # edit the files of the demo
+npm start -- --env folder=../../UShell.DemoApp/dotnet/src/DemoApp.Host/Descriptions   # edit the files of the demo
+npm run build                               # dist/, runs at the root or below a path of a host
 ```
 
 Without `folder` the designer edits `./workspace` (not in git) and fills it with example files when it
 is empty.
+
+The DemoApp hosts the build at `http://localhost:5300/designer/` with the same file interface on its
+descriptions folder (`build-designer.ps1` in UShell.DemoApp). The designer finds its interface next to its
+page (`api/files`, `api/pictures`), so the same build works at both places.
 
 ## Files
 

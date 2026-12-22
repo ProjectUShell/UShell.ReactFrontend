@@ -27,7 +27,8 @@ const deps = require("./package.json").dependencies;
  *
  *   designer=<origin>[,<origin>]
  *                 Designers that may show the dev server as preview (see DesignerPreview.ts), default
- *                 http://localhost:3020 (the ushell-designer); 'designer=none' switches it off.
+ *                 http://localhost:3020 (the ushell-designer) and http://localhost:5300 (the designer
+ *                 hosted by the DemoApp); 'designer=none' switches it off.
  *                 Production builds never allow it - a hosting would have to add the meta tag.
  *
  *   moduleDev=<key>@<url>[,<key>@<url>]
@@ -42,7 +43,7 @@ module.exports = (env = {}, argv = {}) => {
   const useLocalLibs = !!env.localLibs;
   const designerOrigins =
     isDevServer && env.designer !== "none"
-      ? String(env.designer || "http://localhost:3020").split(",").join(" ")
+      ? String(env.designer || "http://localhost:3020,http://localhost:5300").split(",").join(" ")
       : "";
   const moduleDevServers = parseModuleDevServers(env.moduleDev);
 

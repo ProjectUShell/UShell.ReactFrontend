@@ -2,6 +2,7 @@ import { DesignerStore } from "../store/DesignerStore";
 import { FolderIndex, pathsOfKind } from "../model/folderIndex";
 import { JsonObject, objectOf } from "../model/jsonDocument";
 import { isOutside, relativeUrl, resolveIn } from "../model/paths";
+import { apiUrl } from "../store/apiBase";
 
 /**
  * What the shell shows in the preview (see DesignerPreview.ts of ushell-ts): the portfolio, the
@@ -31,7 +32,9 @@ export function pictureUrl(
   if (isOutside(url.trim())) return url.trim();
   const path: string | null = resolveIn(fromFile, url);
   return path && pictureExtensions.test(path)
-    ? `/api/pictures/${path.split("/").map(encodeURIComponent).join("/")}`
+    ? apiUrl(
+        `api/pictures/${path.split("/").map(encodeURIComponent).join("/")}`,
+      )
     : null;
 }
 
@@ -42,7 +45,7 @@ const absolutePicture = (
   origin: string,
 ): string | undefined => {
   const picture: string | null = pictureUrl(fromFile, url);
-  return picture && picture.startsWith("/api/") ? origin + picture : url;
+  return picture && picture.startsWith(apiUrl("api/")) ? origin + picture : url;
 };
 
 /**

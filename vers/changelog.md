@@ -8,6 +8,8 @@ This files contains a version history including all changes relevant for semanti
 
 ## Upcoming Changes
 
+ - New Feature: `ushell-designer` runs below a path of a host (production build with relative asset paths; file and picture interface next to the page), e.g. the DemoApp at `/designer/`
+ - New Feature: `ushell-ts` dev server allows the designer of the DemoApp (`http://localhost:5300`) as preview origin by default
  - New Feature: `ushell-designer` icon fields (workspaces, use cases, commands) show the icon and offer a searchable choice of all icons of the shell (by group, own registered ones too); unknown names are marked
  - Fix: `ushell-ts` runs `navigate` commands: `routerLink` is a path of the shell or an address of another site (new tab); lists of path parts (older Angular form) are joined; before, the shell always went to `//`
  - Fix: `ushell-designer` edits the `routerLink` of navigate commands as text ("Address", JSON only for older lists) and reports navigate commands without address; the uid in the module overview stands on the line of the other fields
