@@ -3,7 +3,11 @@ import {
   PortfolioDescription,
 } from "ushell-portfoliodescription";
 import { UShellCiDescription } from "ushell-common-components";
-import { DesignerDraft, overServed } from "./DesignerPreview";
+import {
+  DesignerDraft,
+  overServed,
+  sendServedSignInToDesigner,
+} from "./DesignerPreview";
 
 export interface LoadedPortfolio {
   portfolio: PortfolioDescription;
@@ -48,7 +52,9 @@ export class PortfolioLoader {
     let portfolio: PortfolioDescription;
     if (draft) {
       // a new portfolio is not delivered yet
-      draft = overServed(draft, await loadServed().catch(() => null));
+      const served = await loadServed().catch(() => null);
+      sendServedSignInToDesigner(served);
+      draft = overServed(draft, served);
       portfolio = draft.portfolio;
     } else {
       portfolio = await loadServed();

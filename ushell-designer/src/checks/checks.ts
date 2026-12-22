@@ -215,5 +215,23 @@ export function checkPortfolio(
       level: "warning",
       message: `The start page '${landing}' is no workspace of the modules in the folder.`,
     });
+  // the portfolio is delivered to every browser: secrets of sign-in providers belong on the server
+  const configs: { [uid: string]: any } =
+    portfolio.authTokenConfigs && typeof portfolio.authTokenConfigs == "object"
+      ? portfolio.authTokenConfigs
+      : {};
+  Object.entries(configs).forEach(([uid, c]) => {
+    const secrets: string[] = [
+      ["clientSecret", "a client secret"],
+      ["jwtSelfSignKey", "a signing key"],
+    ]
+      .filter(([k]) => typeof c?.[k] == "string" && c[k].trim() != "")
+      .map(([, label]) => label);
+    if (secrets.length)
+      problems.push({
+        level: "warning",
+        message: `The token source '${c?.displayLabel || uid}' contains ${secrets.join(" and ")}: every browser can read the portfolio. Keep it on the server.`,
+      });
+  });
   return problems;
 }

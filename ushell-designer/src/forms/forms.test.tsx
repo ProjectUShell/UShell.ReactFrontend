@@ -39,6 +39,44 @@ const index = {
 } as any;
 
 describe("portfolio form", () => {
+  it("shows the token sources the server adds, and that none are known yet", () => {
+    const { rerender } = render(
+      <PortfolioForm
+        path="a.portfolio.json"
+        value={{}}
+        onChange={() => {}}
+        index={index}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Sign-in/ }));
+    expect(screen.getByText(/as soon as it has loaded/)).toBeTruthy();
+    rerender(
+      <PortfolioForm
+        path="a.portfolio.json"
+        value={{}}
+        onChange={() => {}}
+        index={index}
+        servedTokenSources={[
+          {
+            uid: "u1",
+            label: "Logon (System-User)",
+            issueMode: "OAUTH_IMPLICIT_FLOW",
+            authEndpointUrl: "/oauth2/authorize",
+            primaryUi: true,
+          },
+        ]}
+      />,
+    );
+    const list = screen.getByRole("list", {
+      name: "Token sources of the server",
+    });
+    expect(list.textContent).toContain("Logon (System-User)");
+    expect(list.textContent).toContain("sign-in of the user interface");
+    expect(list.textContent).toContain(
+      "OAUTH_IMPLICIT_FLOW, /oauth2/authorize, u1",
+    );
+  });
+
   it("edits properties, keeps unknown ones and orders modules", () => {
     const seen = vi.fn();
     render(
@@ -202,5 +240,42 @@ describe("preview", () => {
       },
       "http://localhost:3000",
     );
+  });
+
+  it("passes on the token sources of the server only from its own frame", () => {
+    const served = vi.fn();
+    render(
+      <PreviewPane
+        draft={{ portfolio: {} }}
+        portfolioPath="a.portfolio.json"
+        onServedTokenSources={served}
+      />,
+    );
+    const frame = screen.getByTitle(
+      "Preview of the shell",
+    ) as HTMLIFrameElement;
+    const tokenSources = [{ uid: "u1", label: "L", primaryUi: true }];
+    const message = (source: any, origin: string, data: any) =>
+      window.dispatchEvent(
+        new MessageEvent("message", { source, origin, data }),
+      );
+    message(window, "http://localhost:3000", {
+      type: "ushell-preview-sign-in",
+      tokenSources,
+    });
+    message(frame.contentWindow, "http://evil.example", {
+      type: "ushell-preview-sign-in",
+      tokenSources,
+    });
+    message(frame.contentWindow, "http://localhost:3000", {
+      type: "ushell-preview-sign-in",
+      tokenSources: "no list",
+    });
+    expect(served).not.toHaveBeenCalled();
+    message(frame.contentWindow, "http://localhost:3000", {
+      type: "ushell-preview-sign-in",
+      tokenSources,
+    });
+    expect(served).toHaveBeenCalledWith(tokenSources);
   });
 });

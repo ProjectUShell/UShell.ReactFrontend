@@ -22,7 +22,10 @@ import { emptyIndex, FolderIndex, loadFolderIndex } from "./model/folderIndex";
 import { objectOf, textOf } from "./model/jsonDocument";
 import PortfolioForm from "./portfolio/PortfolioForm";
 import { buildDraft, DesignerDraft } from "./preview/draft";
-import PreviewPane, { PreviewSchema } from "./preview/PreviewPane";
+import PreviewPane, {
+  PreviewSchema,
+  ServedTokenSource,
+} from "./preview/PreviewPane";
 import ModuleForm from "./module/ModuleForm";
 import { entitiesOf, rememberSchema } from "./module/schemas";
 import NewFileDialog from "./files/NewFileDialog";
@@ -75,6 +78,10 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
   // the preview sent the entities of a module: proposals change
   const [schemaVersion, setSchemaVersion] = useState(0);
   const [show, setShow] = useState<{ workspaceKey: string } | null>(null);
+  // token sources the server adds to the portfolio (null: the preview did not say yet)
+  const [servedTokenSources, setServedTokenSources] = useState<
+    ServedTokenSource[] | null
+  >(null);
   const receiveSchema = useCallback((s: PreviewSchema) => {
     const entities = entitiesOf(s.schema);
     if (!entities.length || typeof s.datastoreKey != "string") return;
@@ -397,6 +404,7 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
               readFile,
               schemaVersion,
               showInPreview: (workspaceKey) => setShow({ workspaceKey }),
+              servedTokenSources,
             })}
             preview={
               previewKind ? (
@@ -405,6 +413,7 @@ const App: React.FC<{ store: DesignerStore }> = ({ store }) => {
                   portfolioPath={preview.portfolioPath}
                   problem={preview.problem}
                   onSchema={receiveSchema}
+                  onServedTokenSources={setServedTokenSources}
                   show={show}
                   note={
                     preview.standIn
@@ -477,6 +486,7 @@ function formOf(
     readFile: (path: string) => Promise<string>;
     schemaVersion: number;
     showInPreview: (workspaceKey: string) => void;
+    servedTokenSources: ServedTokenSource[] | null;
   },
 ): React.ReactNode | undefined {
   if (file.kind != "portfolio" && file.kind != "ci" && file.kind != "module")
@@ -491,7 +501,10 @@ function formOf(
         value={value}
         onChange={onChange}
         index={index}
-        {...module}
+        goRequest={module.goRequest}
+        readFile={module.readFile}
+        schemaVersion={module.schemaVersion}
+        showInPreview={module.showInPreview}
       />
     );
   return file.kind == "portfolio" ? (
@@ -501,6 +514,7 @@ function formOf(
       onChange={onChange}
       index={index}
       onOpen={open}
+      servedTokenSources={module.servedTokenSources}
     />
   ) : (
     <CiForm path={file.path} value={value} onChange={onChange} />

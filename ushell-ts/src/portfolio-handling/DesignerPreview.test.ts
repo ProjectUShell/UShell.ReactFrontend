@@ -8,7 +8,9 @@ import {
   READY_MESSAGE,
   SCHEMA_MESSAGE,
   sendSchemaToDesigner,
+  sendServedSignInToDesigner,
   SHOW_MESSAGE,
+  SIGN_IN_MESSAGE,
 } from "./DesignerPreview";
 import { PortfolioLoader } from "./PortfolioLoader";
 
@@ -55,6 +57,49 @@ describe("designer preview", () => {
     ask("//evil.example");
     ask("depot.Other", "http://evil.example");
     expect(shown).toEqual(["depot.Customers", "todo.Tasks/abc-1"]);
+  });
+
+  it("tells the designer the token sources of the server, without secrets", () => {
+    const { win, parent } = framed("?designerPreview");
+    meta("http://localhost:3020");
+    const served: any = {
+      authTokenConfigs: {
+        "uid-1": {
+          displayLabel: "Logon (System-User)",
+          issueMode: "OAUTH_IMPLICIT_FLOW",
+          authEndpointUrl: "/oauth2/authorize",
+          clientId: "123",
+          clientSecret: "secret",
+          jwtSelfSignKey: "key",
+        },
+        "uid-2": {},
+      },
+      authenticatedAccess: { primaryUiTokenSources: ["uid-1"] },
+    };
+    sendServedSignInToDesigner(served, win);
+    const message = parent.postMessage.mock.calls[0][0];
+    expect(message).toEqual({
+      type: SIGN_IN_MESSAGE,
+      tokenSources: [
+        {
+          uid: "uid-1",
+          label: "Logon (System-User)",
+          issueMode: "OAUTH_IMPLICIT_FLOW",
+          authEndpointUrl: "/oauth2/authorize",
+          primaryUi: true,
+        },
+        {
+          uid: "uid-2",
+          label: null,
+          issueMode: null,
+          authEndpointUrl: null,
+          primaryUi: false,
+        },
+      ],
+    });
+    expect(JSON.stringify(message)).not.toContain("secret");
+    sendServedSignInToDesigner(null, win);
+    expect(parent.postMessage.mock.calls[1][0].tokenSources).toEqual([]);
   });
 
   it("sends the schema of a data store only as preview", () => {

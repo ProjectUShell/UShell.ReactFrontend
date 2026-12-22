@@ -26,6 +26,7 @@ import {
 } from "../model/folderIndex";
 import { JsonObject, optional, withValue } from "../model/jsonDocument";
 import { relativeUrl } from "../model/paths";
+import { ServedTokenSource } from "../preview/PreviewPane";
 
 /** primaryUiTokenSourceUid without sign-in */
 export const noSignIn = "00000000-0000-0000-0000-000000000000";
@@ -36,6 +37,7 @@ const issueModes = [
   "LOCAL_BASICAUTH_GENERATION",
   "LOCAL_JWT_GENERATION",
   "OAUTH_CIBA_CODEGRAND",
+  "OAUTH_IMPLICIT_FLOW",
 ];
 const validationModes = [
   "IMPLICIT_WHEN_USED",
@@ -68,7 +70,9 @@ const PortfolioForm: React.FC<{
   onChange: (value: JsonObject) => void;
   index: FolderIndex;
   onOpen?: (path: string) => void;
-}> = ({ path, value, onChange, index, onOpen }) => {
+  /** token sources the server adds when it delivers the portfolio (null: not known yet) */
+  servedTokenSources?: ServedTokenSource[] | null;
+}> = ({ path, value, onChange, index, onOpen, servedTokenSources }) => {
   const set = (key: string, v: unknown) => onChange(withValue(value, key, v));
   const urlsTo = (kind: string) =>
     pathsOfKind(index, kind).map((p) => relativeUrl(path, p));
@@ -307,6 +311,7 @@ const PortfolioForm: React.FC<{
         title="Sign-in"
         defaultCollapsed={!authenticated.value.primaryUiTokenSources?.length}
       >
+        <ServedSignIn tokenSources={servedTokenSources ?? null} />
         <ListField
           label="Sign-in of the user interface"
           itemLabel="Token source"
@@ -435,6 +440,63 @@ const PortfolioForm: React.FC<{
         />
       </Section>
     </div>
+  );
+};
+
+/**
+ * The token sources the server adds to the delivered portfolio (e.g. one per sign-in provider of
+ * the UniversalBFF user management): the preview and the real shell sign in with them.
+ */
+const ServedSignIn: React.FC<{ tokenSources: ServedTokenSource[] | null }> = ({
+  tokenSources,
+}) => {
+  const hint =
+    "Sign-in providers with a client secret (Google, Microsoft, ...) belong on the server, e.g. in the user management of UniversalBFF (Sign-in Providers & API Clients): the portfolio is delivered to every browser.";
+  if (tokenSources == null) {
+    return (
+      <Alert level="info" title="Sign-in of the server">
+        The preview tells which token sources the server adds to this portfolio
+        as soon as it has loaded. {hint}
+      </Alert>
+    );
+  }
+  if (!tokenSources.length) {
+    return (
+      <Alert level="info" title="Sign-in of the server">
+        The server adds no token source to this portfolio. {hint}
+      </Alert>
+    );
+  }
+  return (
+    <Alert
+      level="info"
+      title={`Sign-in of the server (${tokenSources.length})`}
+    >
+      <p>
+        The server adds these token sources when it delivers the portfolio; the
+        preview and the shell sign in with them. They are not part of the file.
+      </p>
+      <ul
+        aria-label="Token sources of the server"
+        className="mt-2 list-disc pl-5"
+      >
+        {tokenSources.map((t) => (
+          <li key={t.uid}>
+            <span className="font-medium">{t.label || t.uid}</span>
+            {t.primaryUi ? " - sign-in of the user interface" : ""}
+            <span className="text-fg-muted">
+              {" "}
+              (
+              {[t.issueMode, t.authEndpointUrl, t.uid]
+                .filter(Boolean)
+                .join(", ")}
+              )
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2">{hint}</p>
+    </Alert>
   );
 };
 

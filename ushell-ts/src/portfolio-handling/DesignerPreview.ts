@@ -39,6 +39,7 @@ export const DRAFT_MESSAGE = "ushell-designer-draft";
 export const READY_MESSAGE = "ushell-preview-ready";
 export const SCHEMA_MESSAGE = "ushell-preview-schema";
 export const SHOW_MESSAGE = "ushell-designer-show";
+export const SIGN_IN_MESSAGE = "ushell-preview-sign-in";
 
 /** origins of designers the page allows */
 export function designerPreviewOrigins(doc: Document = document): string[] {
@@ -114,6 +115,47 @@ export function sendSchemaToDesigner(
     type: SCHEMA_MESSAGE,
     datastoreKey,
     schema: JSON.parse(JSON.stringify(schema ?? null)),
+  };
+  designerPreviewOrigins(win.document).forEach((origin) =>
+    win.parent.postMessage(message, origin),
+  );
+}
+
+/** what the designer learns about a token source the server adds (never its secrets) */
+export interface ServedTokenSource {
+  uid: string;
+  label: string | null;
+  issueMode: string | null;
+  authEndpointUrl: string | null;
+  primaryUi: boolean;
+}
+
+/** the token sources of the delivered portfolio, without secrets (keys, client secret) */
+export function servedTokenSources(
+  served: PortfolioDescription | null,
+): ServedTokenSource[] {
+  const configs: { [uid: string]: any } =
+    (served as any)?.authTokenConfigs ?? {};
+  const primary: string[] =
+    served?.authenticatedAccess?.primaryUiTokenSources ?? [];
+  return Object.entries(configs).map(([uid, c]) => ({
+    uid,
+    label: c?.displayLabel ?? null,
+    issueMode: c?.issueMode ?? null,
+    authEndpointUrl: c?.authEndpointUrl ?? null,
+    primaryUi: primary.includes(uid),
+  }));
+}
+
+/** the preview tells the designer which token sources the server adds to the portfolio */
+export function sendServedSignInToDesigner(
+  served: PortfolioDescription | null,
+  win: Window = window,
+): void {
+  if (!isDesignerPreview(win)) return;
+  const message = {
+    type: SIGN_IN_MESSAGE,
+    tokenSources: servedTokenSources(served),
   };
   designerPreviewOrigins(win.document).forEach((origin) =>
     win.parent.postMessage(message, origin),

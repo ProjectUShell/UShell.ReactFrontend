@@ -129,4 +129,25 @@ describe("checks", () => {
       "The CI description 'x.ci.json' is not in the folder.",
     ]);
   });
+
+  it("warn about secrets of sign-in providers in the portfolio", () => {
+    const index = { files: [], modules: {} } as any;
+    const messages = checkPortfolio(
+      {
+        applicationTitle: "A",
+        moduleDescriptionUrls: ["depot"],
+        authTokenConfigs: {
+          g: { displayLabel: "Google", clientId: "1", clientSecret: "s" },
+          j: { jwtSelfSignKey: "k", clientSecret: " " },
+          ok: { clientId: "2" },
+        },
+      },
+      "a.portfolio.json",
+      index,
+    ).map((p) => p.message);
+    expect(messages).toEqual([
+      "The token source 'Google' contains a client secret: every browser can read the portfolio. Keep it on the server.",
+      "The token source 'j' contains a signing key: every browser can read the portfolio. Keep it on the server.",
+    ]);
+  });
 });

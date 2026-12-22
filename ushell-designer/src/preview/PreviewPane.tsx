@@ -14,6 +14,16 @@ export const DRAFT_MESSAGE = "ushell-designer-draft";
 export const READY_MESSAGE = "ushell-preview-ready";
 export const SCHEMA_MESSAGE = "ushell-preview-schema";
 export const SHOW_MESSAGE = "ushell-designer-show";
+export const SIGN_IN_MESSAGE = "ushell-preview-sign-in";
+
+/** a token source the server adds to the portfolio (see DesignerPreview.ts of ushell-ts) */
+export interface ServedTokenSource {
+  uid: string;
+  label: string | null;
+  issueMode: string | null;
+  authEndpointUrl: string | null;
+  primaryUi: boolean;
+}
 
 /** what the shell sends about the entities of a data store (see DesignerPreview.ts of ushell-ts) */
 export interface PreviewSchema {
@@ -48,9 +58,19 @@ const PreviewPane: React.FC<{
   problem?: string | null;
   /** the shell loaded a data store */
   onSchema?: (schema: PreviewSchema) => void;
+  /** the shell got the delivered portfolio: the token sources the server adds */
+  onServedTokenSources?: (tokenSources: ServedTokenSource[]) => void;
   /** a workspace to show; a new object shows it again */
   show?: { workspaceKey: string } | null;
-}> = ({ draft, portfolioPath, note, problem, onSchema, show }) => {
+}> = ({
+  draft,
+  portfolioPath,
+  note,
+  problem,
+  onSchema,
+  onServedTokenSources,
+  show,
+}) => {
   const [shellUrl, setShellUrl] = useState<string>(
     () => localStorage.getItem(shellUrlKey) || defaultShellUrl,
   );
@@ -63,6 +83,8 @@ const PreviewPane: React.FC<{
   latest.current = draft;
   const schemaHandler = useRef(onSchema);
   schemaHandler.current = onSchema;
+  const signInHandler = useRef(onServedTokenSources);
+  signInHandler.current = onServedTokenSources;
 
   let origin: string = "";
   try {
@@ -93,12 +115,15 @@ const PreviewPane: React.FC<{
         e.origin !== origin ||
         e.data?.type !== READY_MESSAGE
       ) {
-        if (
-          e.source === frame.current?.contentWindow &&
-          e.origin === origin &&
-          e.data?.type === SCHEMA_MESSAGE
-        )
-          schemaHandler.current?.(e.data as PreviewSchema);
+        if (e.source === frame.current?.contentWindow && e.origin === origin) {
+          if (e.data?.type === SCHEMA_MESSAGE)
+            schemaHandler.current?.(e.data as PreviewSchema);
+          if (
+            e.data?.type === SIGN_IN_MESSAGE &&
+            Array.isArray(e.data.tokenSources)
+          )
+            signInHandler.current?.(e.data.tokenSources);
+        }
         return;
       }
       clearTimeout(timer);
